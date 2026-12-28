@@ -1,0 +1,216 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  addCashBox,
+  addClient,
+  addProduct,
+  addSupplier,
+  commitEntry,
+  commitOrder,
+  commitSale,
+  deliverOrder,
+  recordCashCount,
+  registerClientPayment,
+  registerExpense,
+  registerManualCashMovement,
+  registerSupplierPayment,
+  updateExchangeRate,
+  updateOrderStatus,
+  type EntryInput,
+  type OrderInput,
+  type ProductInput,
+  type SaleInput,
+} from "./business";
+import { createDemoState, createEmptyState, LOCAL_USER } from "./demo-data";
+import type {
+  AppState,
+  CashMovementType,
+  Client,
+  Currency,
+  OrderStatus,
+  Supplier,
+} from "./types";
+
+const STORAGE_KEY = "alfaro-mayorista-state-v1";
+
+interface BusinessActions {
+  addProduct: (input: ProductInput) => void;
+  addSupplier: (input: Pick<Supplier, "name" | "phone" | "notes">) => void;
+  addClient: (input: Pick<Client, "name" | "type" | "phone" | "notes">) => void;
+  createEntry: (input: EntryInput) => string;
+  createSale: (input: SaleInput) => string;
+  createOrder: (input: OrderInput) => string;
+  deliverOrder: (input: {
+    orderId: string;
+    quantities: Record<string, number>;
+    paidAmount: number;
+    discount: number;
+    boxId: string;
+    date: string;
+    createdBy: string;
+  }) => string;
+  updateOrderStatus: (
+    orderId: string,
+    status: Extract<OrderStatus, "confirmado" | "cancelado">,
+  ) => void;
+  registerClientPayment: (input: {
+    clientId: string;
+    saleId: string;
+    amount: number;
+    boxId: string;
+    date: string;
+    notes: string;
+    createdBy: string;
+  }) => void;
+  registerSupplierPayment: (input: {
+    supplierId: string;
+    entryId: string;
+    amount: number;
+    boxId: string;
+    date: string;
+    notes: string;
+    createdBy: string;
+  }) => void;
+  registerExpense: (input: {
+    date: string;
+    category: string;
+    description: string;
+    currency: Currency;
+    amount: number;
+    boxId: string;
+    createdBy: string;
+  }) => void;
+  registerManualCashMovement: (input: {
+    date: string;
+    type: Extract<CashMovementType, "apertura" | "retiro" | "ingreso" | "egreso" | "ajuste">;
+    direction: "entrada" | "salida";
+    currency: Currency;
+    amount: number;
+    boxId: string;
+    description: string;
+    createdBy: string;
+  }) => void;
+  recordCashCount: (input: {
+    boxId: string;
+    date: string;
+    currency: Currency;
+    physicalAmount: number;
+    notes: string;
+    createdBy: string;
+  }) => void;
+  updateExchangeRate: (rate: number, notes: string) => void;
+  addCashBox: (name: string) => void;
+  startReal: () => void;
+  loadDemo: () => void;
+}
+
+interface BusinessContextValue {
+  state: AppState;
+  hydrated: boolean;
+  actions: BusinessActions;
+  currentUser: string;
+}
+
+const BusinessContext = createContext<BusinessContextValue | null>(null);
+
+export function BusinessProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AppState>(() => createDemoState());
+  const [hydrated, setHydrated] = useState(false);
+  const stateRef = useRef(state);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as AppState;
+        if (parsed.version === 1) {
+          stateRef.current = parsed;
+          setState(parsed);
+        }
+      }
+    } catch {
+      // Si el almacenamiento está dañado, se mantiene el estado demo inicial.
+    } finally {
+      setHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // La aplicación sigue funcionando aunque el navegador bloquee el almacenamiento.
+    }
+  }, [state, hydrated]);
+
+  function replace(next: AppState): void {
+    stateRef.current = next;
+    setState(next);
+  }
+
+  function update(updater: (current: AppState) => AppState): void {
+    replace(updater(stateRef.current));
+  }
+
+  const actions: BusinessActions = {
+    addProduct: (input) => update((current) => addProduct(current, input)),
+    addSupplier: (input) => update((current) => addSupplier(current, input)),
+    addClient: (input) => update((current) => addClient(current, input)),
+    createEntry: (input) => {
+      const result = commitEntry(stateRef.current, input);
+      replace(result.state);
+      return result.id;
+    },
+    createSale: (input) => {
+      const result = commitSale(stateRef.current, input);
+      replace(result.state);
+      return result.id;
+    },
+    createOrder: (input) => {
+      const result = commitOrder(stateRef.current, input);
+      replace(result.state);
+      return result.id;
+    },
+    deliverOrder: (input) => {
+      const result = deliverOrder(stateRef.current, input);
+      replace(result.state);
+      return result.id;
+    },
+    updateOrderStatus: (orderId, status) =>
+      update((current) => updateOrderStatus(current, orderId, status)),
+    registerClientPayment: (input) =>
+      update((current) => registerClientPayment(current, input)),
+    registerSupplierPayment: (input) =>
+      update((current) => registerSupplierPayment(current, input)),
+    registerExpense: (input) => update((current) => registerExpense(current, input)),
+    registerManualCashMovement: (input) =>
+      update((current) => registerManualCashMovement(current, input)),
+    recordCashCount: (input) => update((current) => recordCashCount(current, input)),
+    updateExchangeRate: (rate, notes) =>
+      update((current) => updateExchangeRate(current, rate, notes)),
+    addCashBox: (name) => update((current) => addCashBox(current, name)),
+    startReal: () => replace(createEmptyState()),
+    loadDemo: () => replace(createDemoState()),
+  };
+
+  return (
+    <BusinessContext.Provider
+      value={{ state, hydrated, actions, currentUser: LOCAL_USER }}
+    >
+      {children}
+    </BusinessContext.Provider>
+  );
+}
+
+export function useBusiness(): BusinessContextValue {
+  const context = useContext(BusinessContext);
+  if (!context) throw new Error("useBusiness debe usarse dentro de BusinessProvider.");
+  return context;
+}
