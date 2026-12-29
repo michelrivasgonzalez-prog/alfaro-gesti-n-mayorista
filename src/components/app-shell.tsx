@@ -83,7 +83,7 @@ const groups: Array<{
     label: "Control",
     items: [
       { title: "Inventario", url: "/inventario", icon: Boxes },
-      { title: "Caja", url: "/caja", icon: WalletCards },
+      { title: "Tesorería", url: "/caja", icon: WalletCards },
       { title: "Gastos", url: "/gastos", icon: FileDown },
       { title: "Reportes", url: "/reportes", icon: BarChart3 },
     ],
@@ -343,7 +343,7 @@ function MobileNavigation() {
     { title: "Vender", url: "/ventas", icon: ShoppingCart },
     { title: "Entradas", url: "/entradas", icon: PackagePlus },
     { title: "Inventario", url: "/inventario", icon: Boxes },
-    { title: "Caja", url: "/caja", icon: WalletCards },
+    { title: "Tesorería", url: "/caja", icon: WalletCards },
     { title: "Más", url: "/mas", icon: Menu },
   ];
   return (
