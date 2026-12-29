@@ -219,6 +219,8 @@ export interface CashCount {
   notes: string;
   createdBy: string;
   createdAt: string;
+  /** Cantidad de billetes por denominación capturada durante el arqueo. */
+  billCounts?: Record<string, number>;
 }
 
 export interface ExchangeRate {
