@@ -157,3 +157,17 @@ describe("arqueos de tesorería", () => {
     expect(next.cashCounts.at(-1)?.physicalAmount).toBe(20500);
   });
 });
+
+describe("validación del conteo de fajos", () => {
+  it("rechaza cantidades de billetes fraccionarias o negativas", () => {
+    const state = createDemoState();
+    expect(() => recordCashCount(state, {
+      boxId: "caja-2", date: new Date().toISOString(), currency: "CUP",
+      physicalAmount: 100, billCounts: { "100": 1.5 }, notes: "", createdBy: "Prueba",
+    })).toThrow(/números enteros/);
+    expect(() => recordCashCount(state, {
+      boxId: "caja-2", date: new Date().toISOString(), currency: "CUP",
+      physicalAmount: 100, billCounts: { "100": -1 }, notes: "", createdBy: "Prueba",
+    })).toThrow(/números enteros/);
+  });
+});
