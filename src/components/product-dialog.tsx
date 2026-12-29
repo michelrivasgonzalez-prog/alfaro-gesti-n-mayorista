@@ -23,10 +23,6 @@ import { Switch } from "@/components/ui/switch";
 import { getErrorMessage } from "@/components/common";
 import { useBusiness } from "@/lib/store";
 
-const DEFAULT_CATEGORIES = ["Alimentos", "Bebidas", "Cárnicos", "Lácteos", "Aseo", "Higiene", "Combustibles", "Otros"];
-const DEFAULT_PRESENTATIONS = ["unidad", "paquete", "bolsa", "paca", "caja", "saco", "fardo", "botella", "lata", "galón", "litro", "kilogramo", "libra"];
-const DEFAULT_BASE_UNITS = ["unidad", "pieza", "bolsa", "paquete", "lb", "kg", "g", "litro", "ml", "metro"];
-
 export function ProductDialog({ children }: { children: ReactNode }) {
   const { state, actions } = useBusiness();
   const [open, setOpen] = useState(false);
@@ -42,9 +38,9 @@ export function ProductDialog({ children }: { children: ReactNode }) {
   const [openingStock, setOpeningStock] = useState("0");
   const [averageCost, setAverageCost] = useState("0");
   const [allowFraction, setAllowFraction] = useState(false);
-  const categories = [...new Set([...DEFAULT_CATEGORIES, ...state.products.map((item) => item.category).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "es"));
-  const presentations = [...new Set([...DEFAULT_PRESENTATIONS, ...state.products.map((item) => item.presentation).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "es"));
-  const baseUnits = [...new Set([...DEFAULT_BASE_UNITS, ...state.products.map((item) => item.baseUnit).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "es"));
+  const categories = [...new Set([...state.settings.catalogOptions.categories, ...state.products.map((item) => item.category).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "es"));
+  const presentations = [...new Set([...state.settings.catalogOptions.presentations, ...state.products.map((item) => item.presentation).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "es"));
+  const baseUnits = [...new Set([...state.settings.catalogOptions.baseUnits, ...state.products.map((item) => item.baseUnit).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "es"));
 
   function reset() {
     setName("");
