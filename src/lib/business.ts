@@ -273,6 +273,7 @@ export interface SaleInput {
   clientId: string | null;
   clientName?: string;
   currency: Currency;
+  exchangeRate?: number;
   paidAmount: number;
   discount: number;
   boxId: string;
@@ -293,7 +294,8 @@ export function commitSale(
     ? state.clients.find((item) => item.id === input.clientId)
     : null;
   if (input.clientId && !client) throw new Error("Selecciona un cliente válido.");
-  const exchangeRate = rateFor(state, input.currency);
+  const exchangeRate = input.exchangeRate ?? rateFor(state, input.currency);
+  if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error("La tasa de cambio de la operación no es válida.");
   const next = clone(state);
   const saleId = makeId("ven");
   let subtotal = 0;
@@ -559,6 +561,7 @@ export function deliverOrder(
     type: order.saleType,
     clientId: order.clientId,
     currency: order.currency,
+    exchangeRate: order.exchangeRate,
     paidAmount: input.paidAmount,
     discount: input.discount,
     boxId: input.boxId,
