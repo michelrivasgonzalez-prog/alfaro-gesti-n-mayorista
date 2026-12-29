@@ -228,6 +228,11 @@ export interface AppState {
   settings: {
     businessName: string;
     allowNegativeStock: boolean;
+    catalogOptions: {
+      categories: string[];
+      presentations: string[];
+      baseUnits: string[];
+    };
   };
   products: Product[];
   suppliers: Supplier[];
