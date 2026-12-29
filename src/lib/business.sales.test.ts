@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commitOrder, commitSale, deliverOrder, updateOrderStatus } from "./business";
+import { commitOrder, commitSale, deliverOrder, getCashBalance, recordCashCount, registerCashTransfer, updateOrderStatus } from "./business";
 import { createDemoState } from "./demo-data";
 
 function saleInput(state: ReturnType<typeof createDemoState>, quantity = 1) {
@@ -90,5 +90,70 @@ describe("ventas e inventario reservado", () => {
     input.cashChange = { "100": 1 };
     input.paidAmount = 500;
     expect(() => commitSale(state, input)).toThrow(/debe coincidir con el importe cobrado/);
+  });
+});
+
+describe("tesorería y traslados internos", () => {
+  it("crea las dos cajas con Caja 2 como caja predeterminada", () => {
+    const state = createDemoState();
+    expect(state.cashBoxes.map((box) => box.id)).toEqual(["caja-1", "caja-2"]);
+    expect(state.cashBoxes.find((box) => box.isDefault)?.id).toBe("caja-2");
+  });
+
+  it("traslada efectivo sin cambiar el total ni crear un ingreso comercial", () => {
+    const state = createDemoState();
+    const before = getCashBalance(state, "CUP", "caja-1") + getCashBalance(state, "CUP", "caja-2");
+    const next = registerCashTransfer(state, {
+      date: new Date().toISOString(), fromBoxId: "caja-2", toBoxId: "caja-1",
+      currency: "CUP", amount: 1000, description: "Traslado de cierre", createdBy: "Prueba",
+    });
+    const after = getCashBalance(next, "CUP", "caja-1") + getCashBalance(next, "CUP", "caja-2");
+    expect(after).toBe(before);
+    const transfers = next.cashMovements.filter((movement) => movement.type === "traslado");
+    expect(transfers).toHaveLength(2);
+    expect(transfers[0]?.transferId).toBe(transfers[1]?.transferId);
+  });
+
+  it("impide trasladar más efectivo del disponible o entre la misma caja", () => {
+    const state = createDemoState();
+    expect(() => registerCashTransfer(state, {
+      date: new Date().toISOString(), fromBoxId: "caja-2", toBoxId: "caja-1",
+      currency: "USD", amount: 201, description: "Exceso", createdBy: "Prueba",
+    })).toThrow(/Saldo insuficiente/);
+    expect(() => registerCashTransfer(state, {
+      date: new Date().toISOString(), fromBoxId: "caja-2", toBoxId: "caja-2",
+      currency: "CUP", amount: 1, description: "Misma caja", createdBy: "Prueba",
+    })).toThrow(/dos cajas diferentes/);
+  });
+
+  it("permite registrar y trasladar USD aunque no exista una tasa configurada", () => {
+    const state = createDemoState();
+    state.currentRate = 0;
+    const empty = { ...state, cashMovements: [] };
+    empty.cashMovements.push({
+      id: "usd-open", boxId: "caja-2", date: new Date().toISOString(), currency: "USD",
+      exchangeRate: 0, type: "apertura", direction: "entrada", amount: 75,
+      description: "Saldo inicial USD", originType: "manual", originId: null,
+      createdBy: "Prueba", createdAt: new Date().toISOString(), reversedBy: null,
+    });
+    const next = registerCashTransfer(empty, {
+      date: new Date().toISOString(), fromBoxId: "caja-2", toBoxId: "caja-1",
+      currency: "USD", amount: 25, description: "Reserva USD", createdBy: "Prueba",
+    });
+    expect(getCashBalance(next, "USD", "caja-2")).toBe(50);
+    expect(getCashBalance(next, "USD", "caja-1")).toBe(25);
+  });
+});
+
+describe("arqueos de tesorería", () => {
+  it("conserva el desglose de billetes capturado", () => {
+    const state = createDemoState();
+    const next = recordCashCount(state, {
+      boxId: "caja-2", date: new Date().toISOString(), currency: "CUP",
+      physicalAmount: 20500, billCounts: { "20000": 1, "500": 1 },
+      notes: "Conteo de prueba", createdBy: "Prueba",
+    });
+    expect(next.cashCounts.at(-1)?.billCounts).toEqual({ "20000": 1, "500": 1 });
+    expect(next.cashCounts.at(-1)?.physicalAmount).toBe(20500);
   });
 });

@@ -6,7 +6,7 @@ export const DEFAULT_CATALOG_OPTIONS = {
 
 import type { AppState, Product } from "./types";
 
-export const DEFAULT_BOX_ID = "caja-1";
+export const DEFAULT_BOX_ID = "caja-2";
 export const LOCAL_USER = "Usuario local";
 
 function baseProduct(product: Omit<Product, "createdAt" | "active">): Product {
@@ -25,7 +25,8 @@ export function createEmptyState(): AppState {
     sales: [],
     orders: [],
     cashBoxes: [
-      { id: DEFAULT_BOX_ID, name: "Caja 1", isDefault: true, active: true },
+      { id: "caja-1", name: "Caja 1 · Reserva organizada", isDefault: false, active: true },
+      { id: DEFAULT_BOX_ID, name: "Caja 2 · Movimiento diario", isDefault: true, active: true },
     ],
     cashMovements: [],
     clientPayments: [],
@@ -238,7 +239,8 @@ export function createDemoState(): AppState {
       },
     ],
     cashBoxes: [
-      { id: DEFAULT_BOX_ID, name: "Caja 1", isDefault: true, active: true },
+      { id: "caja-1", name: "Caja 1 · Reserva organizada", isDefault: false, active: true },
+      { id: DEFAULT_BOX_ID, name: "Caja 2 · Movimiento diario", isDefault: true, active: true },
     ],
     cashMovements: [
       {

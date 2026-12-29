@@ -19,6 +19,7 @@ import {
   registerClientPayment,
   registerExpense,
   registerManualCashMovement,
+  registerCashTransfer,
   registerSupplierPayment,
   updateExchangeRate,
   updateOrderStatus,
@@ -88,6 +89,7 @@ interface BusinessActions {
     boxId: string;
     createdBy: string;
   }) => void;
+  registerCashTransfer: (input: { date: string; fromBoxId: string; toBoxId: string; currency: Currency; amount: number; description: string; createdBy: string }) => void;
   registerManualCashMovement: (input: {
     date: string;
     type: Extract<CashMovementType, "apertura" | "retiro" | "ingreso" | "egreso" | "ajuste">;
@@ -103,6 +105,7 @@ interface BusinessActions {
     date: string;
     currency: Currency;
     physicalAmount: number;
+    billCounts?: Record<string, number>;
     notes: string;
     createdBy: string;
   }) => void;
@@ -144,6 +147,14 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
               },
             },
           };
+          const boxes = [...(migrated.cashBoxes ?? [])];
+          const reserve = boxes.find((box) => box.id === "caja-1");
+          if (reserve) reserve.name = "Caja 1 · Reserva organizada";
+          if (!boxes.some((box) => box.id === "caja-2")) {
+            boxes.push({ id: "caja-2", name: "Caja 2 · Movimiento diario", isDefault: true, active: true });
+          }
+          for (const box of boxes) box.isDefault = box.id === "caja-2";
+          migrated.cashBoxes = boxes;
           stateRef.current = migrated;
           setState(migrated);
         }
@@ -204,6 +215,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     registerSupplierPayment: (input) =>
       update((current) => registerSupplierPayment(current, input)),
     registerExpense: (input) => update((current) => registerExpense(current, input)),
+    registerCashTransfer: (input) => update((current) => registerCashTransfer(current, input)),
     registerManualCashMovement: (input) =>
       update((current) => registerManualCashMovement(current, input)),
     recordCashCount: (input) => update((current) => recordCashCount(current, input)),
