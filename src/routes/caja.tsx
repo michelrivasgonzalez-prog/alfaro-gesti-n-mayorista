@@ -1,13 +1,131 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PendingModule } from "@/components/pending-module";
+import { ArrowLeftRight, ArrowDownLeft, ArrowUpRight, Banknote, ClipboardCheck, Wallet } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { PageHeader, SectionCard } from "@/components/common";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useBusiness } from "@/lib/store";
+import { getCashBalance } from "@/lib/business";
+import type { Currency } from "@/lib/types";
+
 export const Route = createFileRoute("/caja")({
-  head: () => ({ meta: [
-    { title: "Caja · AlFaro Mayorista" },
-    { name: "description", content: "Saldos CUP y USD, movimientos y arqueos." },
-    { property: "og:title", content: "Caja · AlFaro Mayorista" },
-    { property: "og:description", content: "Control de efectivo por moneda." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary_large_image" },
-  ] }),
-  component: () => <PendingModule title="Caja" description="Efectivo físico CUP/USD, movimientos, arqueos y cierres." />,
+  head: () => ({ meta: [{ title: "Tesorería · AlFaro Mayorista" }, { name: "description", content: "Control independiente de las dos cajas, movimientos y arqueos CUP/USD." }] }),
+  component: TreasuryPage,
 });
+
+const currencies: Currency[] = ["CUP", "USD"];
+const bills = [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10];
+
+function TreasuryPage() {
+  const { state, actions, currentUser } = useBusiness();
+  const [tab, setTab] = useState<"movimientos" | "traslados" | "arqueos">("movimientos");
+  const [boxId, setBoxId] = useState("caja-2");
+  const [currency, setCurrency] = useState<Currency>("CUP");
+  const [direction, setDirection] = useState<"entrada" | "salida">("entrada");
+  const [kind, setKind] = useState("ingreso");
+  const [amount, setAmount] = useState("");
+  const [description, setDescription] = useState("");
+  const [origin, setOrigin] = useState("Ventas de AlFaroCafé");
+  const [fromBox, setFromBox] = useState("caja-2");
+  const [toBox, setToBox] = useState("caja-1");
+  const [physical, setPhysical] = useState("");
+  const [notes, setNotes] = useState("");
+  const [counts, setCounts] = useState<Record<number, string>>({});
+  const [date, setDate] = useState(new Date().toISOString().slice(0,16));
+  const boxes = state.cashBoxes.filter((box) => box.active);
+  const balance = (id: string, curr: Currency) => getCashBalance(state, curr, id);
+  const movements = useMemo(() => [...state.cashMovements].sort((a,b) => b.date.localeCompare(a.date)), [state.cashMovements]);
+  const totalCount = bills.reduce((sum, bill) => sum + bill * Number(counts[bill] || 0), 0);
+  const selectedBox = boxes.find((box) => box.id === boxId);
+
+  function saveMovement() {
+    try {
+      const value = Number(amount);
+      actions.registerManualCashMovement({
+        date: new Date(date).toISOString(), type: direction === "entrada" ? "ingreso" : kind === "retiro" ? "retiro" : "egreso",
+        direction, currency, amount: value, boxId,
+        description: direction === "entrada" ? `${origin}: ${description.trim()}` : description.trim(),
+        createdBy: currentUser,
+      });
+      toast.success(direction === "entrada" ? "Entrada de efectivo registrada." : "Salida de efectivo registrada.");
+      setAmount(""); setDescription("");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo registrar el movimiento."); }
+  }
+
+  function saveTransfer() {
+    try {
+      actions.registerCashTransfer({ date: new Date(date).toISOString(), fromBoxId: fromBox, toBoxId: toBox, currency, amount: Number(amount), description, createdBy: currentUser });
+      toast.success("Traslado registrado en ambas cajas.");
+      setAmount(""); setDescription("");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo registrar el traslado."); }
+  }
+
+  function saveCount() {
+    try {
+      const value = totalCount || Number(physical);
+      if (!Number.isFinite(value) || value < 0) throw new Error("Introduce el efectivo físico o el conteo por denominaciones.");
+      actions.recordCashCount({ boxId, date: new Date(date).toISOString(), currency, physicalAmount: value, notes, createdBy: currentUser });
+      toast.success("Arqueo guardado. La diferencia queda registrada para revisión.");
+      setPhysical(""); setNotes(""); setCounts({});
+    } catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo guardar el arqueo."); }
+  }
+
+  return <div className="space-y-6">
+    <PageHeader title="Tesorería" description="Control del efectivo familiar y comercial. Las cajas y monedas se mantienen independientes." />
+    <div className="grid gap-3 sm:grid-cols-2">
+      {boxes.map((box) => <SectionCard key={box.id} title={box.name} description={box.id === "caja-1" ? "Reserva organizada · efectivo guardado" : "Movimiento diario · cobros y pagos"}>
+        <div className="grid grid-cols-2 gap-3">
+          {currencies.map((curr) => <div key={curr} className="rounded-lg bg-muted/50 p-3"><p className="text-xs text-muted-foreground">{curr}</p><p className="text-lg font-bold tabular-nums">{balance(box.id,curr).toLocaleString("es-ES",{maximumFractionDigits:2})}</p></div>)}
+        </div>
+      </SectionCard>)}
+    </div>
+    <div className="flex flex-wrap gap-2">
+      <Button variant={tab==="movimientos"?"default":"outline"} onClick={()=>setTab("movimientos")}><Wallet className="mr-2 h-4 w-4"/>Movimientos</Button>
+      <Button variant={tab==="traslados"?"default":"outline"} onClick={()=>setTab("traslados")}><ArrowLeftRight className="mr-2 h-4 w-4"/>Traslados</Button>
+      <Button variant={tab==="arqueos"?"default":"outline"} onClick={()=>setTab("arqueos")}><ClipboardCheck className="mr-2 h-4 w-4"/>Arqueos</Button>
+    </div>
+    {tab==="movimientos" && <SectionCard title="Registrar movimiento" description="Entradas externas y salidas de efectivo; no hace falta crear una venta mayorista.">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div><Label>Caja</Label><select className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm" value={boxId} onChange={e=>setBoxId(e.target.value)}>{boxes.map(box=><option key={box.id} value={box.id}>{box.name}</option>)}</select></div>
+        <div><Label>Moneda</Label><select className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm" value={currency} onChange={e=>setCurrency(e.target.value as Currency)}><option value="CUP">CUP</option><option value="USD">USD</option></select></div>
+        <div><Label>Tipo</Label><select className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm" value={direction} onChange={e=>setDirection(e.target.value as "entrada"|"salida")}><option value="entrada">Entrada de efectivo</option><option value="salida">Salida de efectivo</option></select></div>
+        {direction==="entrada" && <div><Label>Procedencia</Label><select className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm" value={origin} onChange={e=>setOrigin(e.target.value)}>{["Ventas de AlFaroCafé","Ventas mayoristas","Aporte familiar","Otros ingresos"].map(x=><option key={x}>{x}</option>)}</select></div>}
+        {direction==="salida" && <div><Label>Clasificación</Label><select className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm" value={kind} onChange={e=>setKind(e.target.value)}><option value="egreso">Pago / gasto</option><option value="retiro">Retiro personal</option></select></div>}
+        <div><Label>Importe</Label><Input className="mt-1" type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.00"/></div>
+        <div><Label>Fecha y hora</Label><Input className="mt-1" type="datetime-local" value={date} onChange={e=>setDate(e.target.value)}/></div>
+        <div className="sm:col-span-2"><Label>Descripción / concepto</Label><Input className="mt-1" value={description} onChange={e=>setDescription(e.target.value)} placeholder="Detalle del movimiento"/></div>
+      </div>
+      <Button className="mt-4" onClick={saveMovement}>{direction==="entrada"?<ArrowDownLeft className="mr-2 h-4 w-4"/>:<ArrowUpRight className="mr-2 h-4 w-4"/>}Registrar {direction==="entrada"?"entrada":"salida"}</Button>
+    </SectionCard>}
+    {tab==="traslados" && <SectionCard title="Trasladar efectivo entre cajas" description="Se registra una salida en la caja origen y una entrada en la caja destino. No cuenta como ingreso nuevo.">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div><Label>Desde</Label><select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={fromBox} onChange={e=>setFromBox(e.target.value)}>{boxes.map(box=><option key={box.id} value={box.id}>{box.name}</option>)}</select></div>
+        <div><Label>Hacia</Label><select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={toBox} onChange={e=>setToBox(e.target.value)}>{boxes.map(box=><option key={box.id} value={box.id}>{box.name}</option>)}</select></div>
+        <div><Label>Moneda</Label><select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={currency} onChange={e=>setCurrency(e.target.value as Currency)}><option value="CUP">CUP</option><option value="USD">USD</option></select></div>
+        <div><Label>Importe</Label><Input className="mt-1" type="number" min="0.01" value={amount} onChange={e=>setAmount(e.target.value)}/></div>
+        <div><Label>Fecha y hora</Label><Input className="mt-1" type="datetime-local" value={date} onChange={e=>setDate(e.target.value)}/></div>
+        <div><Label>Motivo</Label><Input className="mt-1" value={description} onChange={e=>setDescription(e.target.value)} placeholder="Traslado al cierre de jornada"/></div>
+      </div>
+      <p className="mt-3 text-sm text-muted-foreground">Disponible en origen: {balance(fromBox,currency).toLocaleString("es-ES")} {currency}</p>
+      <Button className="mt-4" onClick={saveTransfer}><ArrowLeftRight className="mr-2 h-4 w-4"/>Confirmar traslado</Button>
+    </SectionCard>}
+    {tab==="arqueos" && <SectionCard title="Arqueo de efectivo" description="Cuenta billetes por denominación o introduce directamente el efectivo físico. Las diferencias no se ajustan automáticamente.">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div><Label>Caja</Label><select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={boxId} onChange={e=>setBoxId(e.target.value)}>{boxes.map(box=><option key={box.id} value={box.id}>{box.name}</option>)}</select></div>
+        <div><Label>Moneda</Label><select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={currency} onChange={e=>setCurrency(e.target.value as Currency)}><option value="CUP">CUP</option><option value="USD">USD</option></select></div>
+        <div><Label>Conteo físico manual</Label><Input className="mt-1" type="number" min="0" value={physical} onChange={e=>setPhysical(e.target.value)} placeholder="Opcional si cuentas billetes"/></div>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {bills.map(bill=><div key={bill}><Label>{bill.toLocaleString("es-ES")} {currency}</Label><Input className="mt-1" type="number" min="0" step="1" value={counts[bill]??""} onChange={e=>setCounts(prev=>({...prev,[bill]:e.target.value}))} placeholder="Cantidad"/></div>)}
+      </div>
+      <div className="mt-4 rounded-lg bg-muted p-3 text-sm">Total contado: <strong>{totalCount.toLocaleString("es-ES")} {currency}</strong> · Saldo esperado: <strong>{balance(boxId,currency).toLocaleString("es-ES")} {currency}</strong></div>
+      <div className="mt-3"><Label>Observaciones / incidencias</Label><Input className="mt-1" value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Explica cualquier diferencia"/></div>
+      <Button className="mt-4" onClick={saveCount}><ClipboardCheck className="mr-2 h-4 w-4"/>Guardar arqueo</Button>
+    </SectionCard>}
+    <SectionCard title="Últimos movimientos" description="Entradas, salidas y traslados por caja, con moneda y responsable.">
+      <div className="space-y-2">{movements.slice(0,30).map(movement=>{const box=boxes.find(item=>item.id===movement.boxId);return <div key={movement.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div className="min-w-0"><p className="font-medium">{movement.description}</p><p className="text-xs text-muted-foreground">{box?.name??"Caja"} · {new Date(movement.date).toLocaleString("es-ES")} · {movement.createdBy}</p></div><div className="text-right"><p className={movement.direction==="entrada"?"font-semibold text-emerald-700":"font-semibold text-destructive"}>{movement.direction==="entrada"?"+":"−"}{movement.amount.toLocaleString("es-ES")} {movement.currency}</p><p className="text-xs text-muted-foreground">{movement.type==="traslado"?"Traslado interno":movement.type}</p></div></div>})}{movements.length===0&&<p className="py-6 text-center text-sm text-muted-foreground">Todavía no hay movimientos.</p>}</div>
+    </SectionCard>
+  </div>;
+}
