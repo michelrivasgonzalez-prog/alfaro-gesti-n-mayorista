@@ -34,6 +34,14 @@ function makeLine(productId = "", unitPrice = 0): DraftLine {
   return { key: crypto.randomUUID(), productId, quantity: "1", unitPrice: String(unitPrice) };
 }
 
+function billBreakdown(counts: Record<string, string>): Record<string, number> {
+  return DENOMINATIONS.reduce<Record<string, number>>((result, denomination) => {
+    const count = Number(counts[String(denomination)] || 0);
+    if (count > 0) result[String(denomination)] = count;
+    return result;
+  }, {});
+}
+
 function SalesPage() {
   const { state, actions, currentUser } = useBusiness();
   const search = Route.useSearch();
@@ -123,8 +131,8 @@ function SalesPage() {
         createdBy: currentUser,
         lines: lines.map((line) => ({ productId: line.productId, quantity: Number(line.quantity), unitPrice: Number(line.unitPrice) })),
         ...(currency === "CUP" ? {
-          cashTender: Object.fromEntries(DENOMINATIONS.map((d) => [String(d), Math.max(0, Number(cashCounts[String(d)] || 0))]).filter((entry) => entry[1] > 0)),
-          cashChange: Object.fromEntries(DENOMINATIONS.map((d) => [String(d), Math.max(0, Number(changeCounts[String(d)] || 0))]).filter((entry) => entry[1] > 0)),
+          cashTender: billBreakdown(cashCounts),
+          cashChange: billBreakdown(changeCounts),
         } : {}),
       });
       toast.success("Venta confirmada", { description: "Referencia: " + saleId.slice(-8) });
