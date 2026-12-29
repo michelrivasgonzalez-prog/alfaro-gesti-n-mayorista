@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState, PageHeader, StatCard, TableShell, getErrorMessage } from "@/components/common";
@@ -46,6 +47,11 @@ function EntriesPage() {
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<DraftLine[]>([newLine(state.products.find((product) => product.active)?.id ?? "")]);
   const [query, setQuery] = useState("");
+  const [paymentEntryId, setPaymentEntryId] = useState<string | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState("0");
+  const [paymentDate, setPaymentDate] = useState(todayISO());
+  const [paymentBoxId, setPaymentBoxId] = useState(state.cashBoxes.find((box) => box.isDefault && box.active)?.id ?? state.cashBoxes.find((box) => box.active)?.id ?? "");
+  const [paymentNotes, setPaymentNotes] = useState("");
 
   const activeProducts = useMemo(
     () => state.products.filter((product) => product.active).sort((a, b) => a.name.localeCompare(b.name, "es")),
@@ -79,6 +85,36 @@ function EntriesPage() {
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
     [state.entries, state.suppliers, state.products, query],
   );
+
+  const paymentEntry = state.entries.find((entry) => entry.id === paymentEntryId) ?? null;
+
+  function openPayment(entryId: string, amount: number) {
+    setPaymentEntryId(entryId);
+    setPaymentAmount(String(amount));
+    setPaymentDate(todayISO());
+    setPaymentBoxId(state.cashBoxes.find((box) => box.isDefault && box.active)?.id ?? state.cashBoxes.find((box) => box.active)?.id ?? "");
+    setPaymentNotes("");
+  }
+
+  function submitPayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!paymentEntry) return;
+    try {
+      actions.registerSupplierPayment({
+        supplierId: paymentEntry.supplierId,
+        entryId: paymentEntry.id,
+        amount: Number(paymentAmount),
+        boxId: paymentBoxId,
+        date: new Date(paymentDate + "T12:00:00.000Z").toISOString(),
+        notes: paymentNotes,
+        createdBy: currentUser,
+      });
+      toast.success("Pago registrado y descontado de la deuda del proveedor.");
+      setPaymentEntryId(null);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  }
 
   function updateLine(key: string, patch: Partial<DraftLine>) {
     setLines((current) => current.map((line) => line.key === key ? { ...line, ...patch } : line));
@@ -256,7 +292,7 @@ function EntriesPage() {
         <TableShell>
           <table className="w-full min-w-[900px] text-sm">
             <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
-              <tr><th className="px-4 py-3 font-medium">Fecha / referencia</th><th className="px-4 py-3 font-medium">Proveedor</th><th className="px-4 py-3 font-medium">Mercancía</th><th className="px-4 py-3 text-right font-medium">Total</th><th className="px-4 py-3 text-right font-medium">Abonado</th><th className="px-4 py-3 text-right font-medium">Pendiente</th><th className="px-4 py-3 font-medium">Estado</th></tr>
+              <tr><th className="px-4 py-3 font-medium">Fecha / referencia</th><th className="px-4 py-3 font-medium">Proveedor</th><th className="px-4 py-3 font-medium">Mercancía</th><th className="px-4 py-3 text-right font-medium">Total</th><th className="px-4 py-3 text-right font-medium">Abonado</th><th className="px-4 py-3 text-right font-medium">Pendiente</th><th className="px-4 py-3 font-medium">Estado</th><th className="px-4 py-3 font-medium">Acción</th></tr>
             </thead>
             <tbody className="divide-y">
               {entries.map((entry) => {
@@ -276,6 +312,7 @@ function EntriesPage() {
                     <td className="px-4 py-3 text-right tabular-nums">{formatMoney(entry.paidAmount, entry.currency)}</td>
                     <td className="px-4 py-3 text-right tabular-nums font-semibold">{formatMoney(entry.balance, entry.currency)}</td>
                     <td className="px-4 py-3"><Badge variant={entry.status === "confirmada" ? "default" : "secondary"}>{entry.status === "confirmada" ? "Confirmada" : "Anulada"}</Badge></td>
+                    <td className="px-4 py-3">{entry.status === "confirmada" && entry.balance > 0 ? <Button size="sm" variant="outline" onClick={() => openPayment(entry.id, entry.balance)}>Registrar pago</Button> : <span className="text-xs text-muted-foreground">—</span>}</td>
                   </tr>
                 );
               })}
@@ -283,6 +320,44 @@ function EntriesPage() {
           </table>
         </TableShell>
       )}
+
+      <Dialog open={Boolean(paymentEntry)} onOpenChange={(open) => { if (!open) setPaymentEntryId(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Registrar pago al proveedor</DialogTitle>
+            <DialogDescription>
+              {paymentEntry ? "Saldo pendiente de esta entrada: " + formatMoney(paymentEntry.balance, paymentEntry.currency) : "Registra un abono a la deuda."}
+            </DialogDescription>
+          </DialogHeader>
+          {paymentEntry && (
+            <form onSubmit={submitPayment} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="supplier-payment-amount">Importe del pago ({paymentEntry.currency})</Label>
+                <Input id="supplier-payment-amount" type="number" min="0.01" max={paymentEntry.balance} step="0.01" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="supplier-payment-date">Fecha</Label>
+                <Input id="supplier-payment-date" type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} required />
+              </div>
+              <div className="space-y-2">
+                <Label>Caja de salida</Label>
+                <Select value={paymentBoxId} onValueChange={setPaymentBoxId}>
+                  <SelectTrigger><SelectValue placeholder="Seleccionar caja" /></SelectTrigger>
+                  <SelectContent>{activeBoxes.map((box) => <SelectItem key={box.id} value={box.id}>{box.name}{box.isDefault ? " (predeterminada)" : ""}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="supplier-payment-notes">Observaciones</Label>
+                <Input id="supplier-payment-notes" value={paymentNotes} onChange={(event) => setPaymentNotes(event.target.value)} placeholder="Transferencia, efectivo, referencia…" />
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setPaymentEntryId(null)}>Cancelar</Button>
+                <Button type="submit" disabled={!paymentBoxId || !paymentDate}>Confirmar pago</Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
