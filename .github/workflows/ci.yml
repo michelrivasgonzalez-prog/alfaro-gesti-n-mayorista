@@ -16,18 +16,16 @@ jobs:
     steps:
       - name: Descargar código
         uses: actions/checkout@v4
-      - name: Configurar Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - name: Configurar Bun
+        uses: oven-sh/setup-bun@v2
       - name: Instalar dependencias
-        run: npm install --no-package-lock
+        run: bun install --frozen-lockfile
       - name: Revisar estilo y errores
-        run: npm run lint
+        run: bun run lint
       - name: Ejecutar pruebas
-        run: npm test
+        run: bun run test
       - name: Compilar aplicación
-        run: npm run build
+        run: bun run build
         env:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
