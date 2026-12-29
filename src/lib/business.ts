@@ -185,14 +185,17 @@ export function commitEntry(
   const supplier = state.suppliers.find((item) => item.id === input.supplierId);
   if (!supplier) throw new Error("Selecciona un proveedor.");
   if (!input.lines.length) throw new Error("Agrega al menos una línea de producto.");
+  if (!Number.isFinite(new Date(input.date).getTime())) throw new Error("Indica una fecha válida para la entrada.");
+  if (!Number.isFinite(input.paidAmount)) throw new Error("El importe abonado no es válido.");
   requiredBox(state, input.boxId);
   const exchangeRate = rateFor(state, input.currency);
   const next = clone(state);
   const entryId = makeId("ent");
   const lines = input.lines.map((line) => {
     const product = requiredProduct(state, line.productId);
+    if (!product.active) throw new Error(product.name + " está inactivo y no puede recibir entradas.");
     validateQuantity(product, line.quantity);
-    if (line.unitCost < 0) throw new Error("El costo no puede ser negativo.");
+    if (!Number.isFinite(line.unitCost) || line.unitCost < 0) throw new Error("El costo unitario debe ser un número válido igual o mayor que cero.");
     const unitCostCUP = round2(line.unitCost * exchangeRate);
     const current = next.products.find((item) => item.id === product.id);
     if (!current) throw new Error("El producto no existe.");
@@ -210,7 +213,7 @@ export function commitEntry(
     };
   });
   const total = round2(lines.reduce((sum, line) => sum + line.total, 0));
-  if (total <= 0) throw new Error("El total de la entrada debe ser mayor que cero.");
+  if (!Number.isFinite(total) || total <= 0) throw new Error("El total de la entrada debe ser mayor que cero.");
   const paidAmount = round2(input.paidAmount);
   if (paidAmount < 0 || paidAmount > total) {
     throw new Error("El importe abonado debe estar entre cero y el total.");
