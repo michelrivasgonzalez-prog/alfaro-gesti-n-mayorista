@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commitOrder, commitSale, updateOrderStatus } from "./business";
+import { commitOrder, commitSale, deliverOrder, updateOrderStatus } from "./business";
 import { createDemoState } from "./demo-data";
 
 function saleInput(state: ReturnType<typeof createDemoState>, quantity = 1) {
@@ -42,6 +42,20 @@ describe("ventas e inventario reservado", () => {
     });
     const confirmed = updateOrderStatus(order.state, order.id, "confirmado");
     expect(() => commitSale(confirmed, saleInput(confirmed))).toThrow(/Stock disponible insuficiente/);
+  });
+
+  it("no permite entregar un pedido que sigue pendiente", () => {
+    const state = createDemoState();
+    const product = state.products[0];
+    const order = commitOrder(state, {
+      date: new Date().toISOString(), clientId: null, clientName: "Cliente de prueba",
+      saleType: "mayorista", currency: "CUP", notes: "", createdBy: "Prueba",
+      lines: [{ productId: product.id, quantity: 1, unitPrice: product.priceWholesaleCUP }],
+    });
+    expect(() => deliverOrder(order.state, {
+      orderId: order.id, quantities: { [product.id]: 1 }, paidAmount: product.priceWholesaleCUP,
+      discount: 0, boxId: state.cashBoxes[0].id, date: new Date().toISOString(), createdBy: "Prueba",
+    })).toThrow(/debe estar confirmado/);
   });
 
   it("no permite confirmar un pedido por encima de la existencia disponible", () => {
