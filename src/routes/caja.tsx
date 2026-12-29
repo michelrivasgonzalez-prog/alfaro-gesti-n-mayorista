@@ -16,6 +16,7 @@ export const Route = createFileRoute("/caja")({
 });
 
 const currencies: Currency[] = ["CUP", "USD"];
+function bundleSummary(notes: number) { const fullBundles = Math.floor(notes / 100); return { fullBundles, looseNotes: notes % 100, bands: Math.floor(fullBundles / 5), looseBundles: fullBundles % 5 }; }
 
 function TreasuryPage() {
   const { state, actions, currentUser } = useBusiness();
@@ -36,6 +37,7 @@ function TreasuryPage() {
   const boxes = state.cashBoxes.filter((box) => box.active);
   const balance = (id: string, curr: Currency) => getCashBalance(state, curr, id);
   const movements = useMemo(() => [...state.cashMovements].sort((a,b) => b.date.localeCompare(a.date)), [state.cashMovements]);
+  const cashCounts = useMemo(() => [...state.cashCounts].sort((a,b) => b.date.localeCompare(a.date)), [state.cashCounts]);
   const bills = currency === "CUP" ? [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10] : [100, 50, 20, 10, 5, 1];
   const totalCount = bills.reduce((sum, bill) => sum + bill * Number(counts[bill] || 0), 0);
 
@@ -63,6 +65,7 @@ function TreasuryPage() {
 
   function saveCount() {
     try {
+      if (bills.some((bill) => !Number.isInteger(Number(counts[bill] || 0)) || Number(counts[bill] || 0) < 0)) throw new Error("Las cantidades de billetes deben ser enteros no negativos.");
       const hasDenominationCount = bills.some((bill) => Number(counts[bill] || 0) > 0);
       if (!hasDenominationCount && physical.trim() === "") throw new Error("Introduce el efectivo físico o el conteo por denominaciones.");
       const value = hasDenominationCount ? totalCount : Number(physical);
@@ -119,7 +122,7 @@ function TreasuryPage() {
         <div><Label>Conteo físico manual</Label><Input className="mt-1" type="number" min="0" value={physical} onChange={e=>setPhysical(e.target.value)} placeholder="Opcional si cuentas billetes"/></div>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {bills.map(bill=><div key={bill}><Label>{bill.toLocaleString("es-ES")} {currency}</Label><Input className="mt-1" type="number" min="0" step="1" value={counts[bill]??""} onChange={e=>setCounts(prev=>({...prev,[bill]:e.target.value}))} placeholder="Cantidad"/></div>)}
+        {bills.map(bill=>{const n=Number(counts[bill]||0);const bundle=bundleSummary(n);return <div key={bill} className="rounded-lg border p-3"><Label>{bill.toLocaleString("es-ES")} {currency}</Label><Input className="mt-1" type="number" min="0" step="1" value={counts[bill]??""} onChange={e=>setCounts(prev=>({...prev,[bill]:e.target.value}))} placeholder="Cantidad de billetes"/><p className="mt-2 text-xs text-muted-foreground">{bundle.fullBundles} fajos completos · {bundle.looseNotes} sueltos</p><p className="text-xs text-muted-foreground">{bundle.bands} ligas de 5 fajos · {bundle.looseBundles} fajos sin ligar</p><p className="mt-1 text-sm font-medium">{(n*bill).toLocaleString("es-ES")} {currency}</p></div>})}
       </div>
       <div className="mt-4 rounded-lg bg-muted p-3 text-sm">Total contado: <strong>{totalCount.toLocaleString("es-ES")} {currency}</strong> · Saldo esperado: <strong>{balance(boxId,currency).toLocaleString("es-ES")} {currency}</strong></div>
       <div className="mt-3"><Label>Observaciones / incidencias</Label><Input className="mt-1" value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Explica cualquier diferencia"/></div>
