@@ -105,6 +105,7 @@ interface BusinessActions {
     date: string;
     currency: Currency;
     physicalAmount: number;
+    billCounts?: Record<string, number>;
     notes: string;
     createdBy: string;
   }) => void;
