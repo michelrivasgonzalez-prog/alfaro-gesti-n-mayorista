@@ -34,6 +34,11 @@ function makeLine(productId = "", unitPrice = 0): DraftLine {
   return { key: crypto.randomUUID(), productId, quantity: "1", unitPrice: String(unitPrice) };
 }
 
+function suggestedPrice(product: { priceWholesaleCUP: number; priceRetailCUP: number | null }, type: SaleType, currency: Currency, rate: number): number {
+  const cupPrice = type === "mayorista" ? product.priceWholesaleCUP : product.priceRetailCUP ?? product.priceWholesaleCUP;
+  return currency === "CUP" ? cupPrice : rate > 0 ? Math.round((cupPrice / rate + Number.EPSILON) * 100) / 100 : 0;
+}
+
 function billBreakdown(counts: Record<string, string>): Record<string, number> {
   return DENOMINATIONS.reduce<Record<string, number>>((result, denomination) => {
     const count = Number(counts[String(denomination)] || 0);
@@ -100,7 +105,7 @@ function SalesPage() {
   }
   function selectProduct(key: string, productId: string) {
     const product = activeProducts.find((item) => item.id === productId);
-    const price = product ? (saleType === "mayorista" ? product.priceWholesaleCUP : product.priceRetailCUP ?? product.priceWholesaleCUP) : 0;
+    const price = product ? suggestedPrice(product, saleType, currency, state.currentRate) : 0;
     updateLine(key, { productId, unitPrice: String(price) });
   }
   function resetForm() {
@@ -171,10 +176,10 @@ function SalesPage() {
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="space-y-2"><Label>Tipo de venta</Label><Select value={saleType} onValueChange={(value) => {
                   const nextType = value as SaleType; setSaleType(nextType);
-                  setLines((current) => current.map((line) => { const product = activeProducts.find((item) => item.id === line.productId); return product ? { ...line, unitPrice: String(nextType === "mayorista" ? product.priceWholesaleCUP : product.priceRetailCUP ?? product.priceWholesaleCUP) } : line; }));
+                  setLines((current) => current.map((line) => { const product = activeProducts.find((item) => item.id === line.productId); return product ? { ...line, unitPrice: String(suggestedPrice(product, nextType, currency, state.currentRate)) } : line; }));
                 }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="mayorista">Mayorista</SelectItem><SelectItem value="detalle">Al detalle</SelectItem></SelectContent></Select></div>
                 <div className="space-y-2"><Label>Cliente</Label><Select value={clientId} onValueChange={setClientId}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Cliente ocasional / predeterminado</SelectItem>{activeClients.map((client) => <SelectItem key={client.id} value={client.id}>{client.name} · {client.type}</SelectItem>)}</SelectContent></Select>{clientId === "none" ? <Input value={clientName} onChange={(event) => setClientName(event.target.value)} placeholder="Nombre del cliente (opcional)" /> : <p className="text-xs text-muted-foreground">{activeClients.find((client) => client.id === clientId)?.type === "mayorista" ? "Cliente mayorista registrado: puede comprar a crédito." : "Cliente minorista: pago completo obligatorio."}</p>}</div>
-                <div className="space-y-2"><Label>Moneda</Label><Select value={currency} onValueChange={(value) => { setCurrency(value as Currency); setCashCounts({}); setChangeCounts({}); setUsdReceived("0"); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="CUP">CUP</SelectItem><SelectItem value="USD">USD</SelectItem></SelectContent></Select>{currency === "USD" && <p className="text-xs text-muted-foreground">Introduce el importe USD recibido; no se inventan denominaciones.</p>}</div>
+                <div className="space-y-2"><Label>Moneda</Label><Select value={currency} onValueChange={(value) => { const nextCurrency = value as Currency; setCurrency(nextCurrency); setCashCounts({}); setChangeCounts({}); setUsdReceived("0"); setLines((current) => current.map((line) => { const product = activeProducts.find((item) => item.id === line.productId); return product ? { ...line, unitPrice: String(suggestedPrice(product, saleType, nextCurrency, state.currentRate)) } : line; })); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="CUP">CUP</SelectItem><SelectItem value="USD">USD</SelectItem></SelectContent></Select>{currency === "USD" && <p className="text-xs text-muted-foreground">{state.currentRate > 0 ? "Precios sugeridos convertidos con la tasa actual de " + formatNumber(state.currentRate) + " CUP/USD." : "Configura la tasa USD→CUP antes de vender en USD."} Introduce el importe USD recibido; no se inventan denominaciones.</p>}</div>
                 <div className="space-y-2"><Label>Fecha</Label><Input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></div>
               </div>
 
@@ -217,7 +222,7 @@ function SalesPage() {
                   <div className="flex justify-between text-sm"><span>Pagado</span><strong>{formatMoney(paidAmount, currency)}</strong></div>
                   <div className="flex justify-between text-sm"><span>Saldo pendiente</span><strong className={total - paidAmount > 0 ? "text-warning" : "text-success"}>{formatMoney(total - paidAmount, currency)}</strong></div>
                   <p className="text-xs text-muted-foreground">El crédito solo se admite para clientes mayoristas registrados. Los minoristas deben pagar el total.</p>
-                  <Button className="w-full" type="submit" disabled={!boxId || !lines.length || (currency === "CUP" && changeDue > 0 && declaredChange !== changeDue) || (currency === "USD" && changeDue > 0)}>Confirmar venta</Button>
+                  <Button className="w-full" type="submit" disabled={!boxId || !lines.length || (currency === "CUP" && changeDue > 0 && declaredChange !== changeDue) || (currency === "USD" && (changeDue > 0 || state.currentRate <= 0))}>Confirmar venta</Button>
                   <Button className="w-full" type="button" variant="outline" onClick={() => { setShowForm(false); resetForm(); }}>Cancelar</Button>
                 </div>
               </div>
