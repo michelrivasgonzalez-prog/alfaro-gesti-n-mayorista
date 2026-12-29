@@ -125,7 +125,6 @@ describe("tesorería y traslados internos", () => {
       currency: "CUP", amount: 1, description: "Misma caja", createdBy: "Prueba",
     })).toThrow(/dos cajas diferentes/);
   });
-});
 
   it("permite registrar y trasladar USD aunque no exista una tasa configurada", () => {
     const state = createDemoState();
