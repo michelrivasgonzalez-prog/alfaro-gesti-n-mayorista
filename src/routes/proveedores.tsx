@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Search, Plus, Truck } from "lucide-react";
 import { useBusiness } from "@/lib/store";
 import { getSupplierBalance } from "@/lib/business";
@@ -36,7 +36,7 @@ function SuppliersPage() {
     return acc;
   }, { CUP: 0, USD: 0 }), [state]);
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     try {
       actions.addSupplier({ name, phone, notes });
