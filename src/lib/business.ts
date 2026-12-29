@@ -774,6 +774,48 @@ export function registerManualCashMovement(
   return next;
 }
 
+
+export interface CashTransferInput {
+  date: string;
+  fromBoxId: string;
+  toBoxId: string;
+  currency: Currency;
+  amount: number;
+  description: string;
+  createdBy: string;
+}
+
+/** Registra las dos caras del traslado en una sola operación, sin crear ingreso comercial. */
+export function registerCashTransfer(state: AppState, input: CashTransferInput): AppState {
+  if (input.fromBoxId === input.toBoxId) throw new Error("Elige dos cajas diferentes.");
+  if (!Number.isFinite(input.amount) || input.amount <= 0) throw new Error("El importe del traslado debe ser mayor que cero.");
+  if (!input.description.trim()) throw new Error("Describe el motivo del traslado.");
+  requiredBox(state, input.fromBoxId);
+  requiredBox(state, input.toBoxId);
+  const available = getCashBalance(state, input.currency, input.fromBoxId);
+  if (available < input.amount) throw new Error(`Saldo insuficiente en la caja de origen: ${available} ${input.currency} disponibles.`);
+  const next = clone(state);
+  const transferId = makeId("tras");
+  const exchangeRate = rateFor(state, input.currency);
+  const common = {
+    date: input.date,
+    currency: input.currency,
+    exchangeRate,
+    type: "traslado" as const,
+    amount: round2(input.amount),
+    description: input.description.trim(),
+    originType: "traslado" as const,
+    originId: transferId,
+    createdBy: input.createdBy || LOCAL_USER,
+  };
+  const outgoing = newMovement({ ...common, boxId: input.fromBoxId, direction: "salida" });
+  const incoming = newMovement({ ...common, boxId: input.toBoxId, direction: "entrada" });
+  outgoing.transferId = transferId;
+  incoming.transferId = transferId;
+  next.cashMovements.push(outgoing, incoming);
+  return next;
+}
+
 export function recordCashCount(
   state: AppState,
   input: {
