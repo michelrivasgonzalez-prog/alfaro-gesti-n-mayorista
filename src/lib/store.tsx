@@ -27,7 +27,7 @@ import {
   type ProductInput,
   type SaleInput,
 } from "./business";
-import { createDemoState, createEmptyState, LOCAL_USER } from "./demo-data";
+import { createDemoState, createEmptyState, DEFAULT_CATALOG_OPTIONS, LOCAL_USER } from "./demo-data";
 import type {
   AppState,
   CashMovementType,
@@ -106,6 +106,7 @@ interface BusinessActions {
   }) => void;
   updateExchangeRate: (rate: number, notes: string) => void;
   addCashBox: (name: string) => void;
+  updateCatalogOptions: (catalogOptions: AppState["settings"]["catalogOptions"]) => void;
   startReal: () => void;
   loadDemo: () => void;
 }
@@ -130,8 +131,19 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
       if (saved) {
         const parsed = JSON.parse(saved) as AppState;
         if (parsed.version === 1) {
-          stateRef.current = parsed;
-          setState(parsed);
+          const migrated: AppState = {
+            ...parsed,
+            settings: {
+              ...parsed.settings,
+              catalogOptions: {
+                categories: parsed.settings?.catalogOptions?.categories ?? DEFAULT_CATALOG_OPTIONS.categories,
+                presentations: parsed.settings?.catalogOptions?.presentations ?? DEFAULT_CATALOG_OPTIONS.presentations,
+                baseUnits: parsed.settings?.catalogOptions?.baseUnits ?? DEFAULT_CATALOG_OPTIONS.baseUnits,
+              },
+            },
+          };
+          stateRef.current = migrated;
+          setState(migrated);
         }
       }
     } catch {
@@ -196,6 +208,18 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     updateExchangeRate: (rate, notes) =>
       update((current) => updateExchangeRate(current, rate, notes)),
     addCashBox: (name) => update((current) => addCashBox(current, name)),
+    updateCatalogOptions: (catalogOptions) =>
+      update((current) => ({
+        ...current,
+        settings: {
+          ...current.settings,
+          catalogOptions: {
+            categories: [...new Set(catalogOptions.categories.map((item) => item.trim()).filter(Boolean))],
+            presentations: [...new Set(catalogOptions.presentations.map((item) => item.trim()).filter(Boolean))],
+            baseUnits: [...new Set(catalogOptions.baseUnits.map((item) => item.trim()).filter(Boolean))],
+          },
+        },
+      })),
     startReal: () => replace(createEmptyState()),
     loadDemo: () => replace(createDemoState()),
   };
