@@ -146,6 +146,14 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
               },
             },
           };
+          const boxes = [...(migrated.cashBoxes ?? [])];
+          const reserve = boxes.find((box) => box.id === "caja-1");
+          if (reserve) reserve.name = "Caja 1 · Reserva organizada";
+          if (!boxes.some((box) => box.id === "caja-2")) {
+            boxes.push({ id: "caja-2", name: "Caja 2 · Movimiento diario", isDefault: true, active: true });
+          }
+          for (const box of boxes) box.isDefault = box.id === "caja-2";
+          migrated.cashBoxes = boxes;
           stateRef.current = migrated;
           setState(migrated);
         }
