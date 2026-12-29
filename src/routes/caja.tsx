@@ -34,6 +34,8 @@ function TreasuryPage() {
   const [notes, setNotes] = useState("");
   const [counts, setCounts] = useState<Record<number, string>>({});
   const [date, setDate] = useState(new Date().toISOString().slice(0,16));
+  const [reversalTarget, setReversalTarget] = useState<string | null>(null);
+  const [reversalReason, setReversalReason] = useState("");
   const boxes = state.cashBoxes.filter((box) => box.active);
   const balance = (id: string, curr: Currency) => getCashBalance(state, curr, id);
   const movements = useMemo(() => [...state.cashMovements].sort((a,b) => b.date.localeCompare(a.date)), [state.cashMovements]);
@@ -61,6 +63,15 @@ function TreasuryPage() {
       toast.success("Traslado registrado en ambas cajas.");
       setAmount(""); setDescription("");
     } catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo registrar el traslado."); }
+  }
+
+  function saveReversal() {
+    if (!reversalTarget) return;
+    try {
+      actions.reverseCashMovement(reversalTarget, reversalReason, currentUser);
+      toast.success("Movimiento revertido y conservado en el historial.");
+      setReversalTarget(null); setReversalReason("");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo revertir el movimiento."); }
   }
 
   function saveCount() {
@@ -129,8 +140,14 @@ function TreasuryPage() {
       <Button className="mt-4" onClick={saveCount}><ClipboardCheck className="mr-2 h-4 w-4"/>Guardar arqueo</Button>
     </SectionCard>}
     <SectionCard title="Últimos movimientos" description="Entradas, salidas y traslados por caja, con moneda y responsable.">
-      <div className="space-y-2">{movements.slice(0,30).map(movement=>{const box=boxes.find(item=>item.id===movement.boxId);return <div key={movement.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div className="min-w-0"><p className="font-medium">{movement.description}</p><p className="text-xs text-muted-foreground">{box?.name??"Caja"} · {new Date(movement.date).toLocaleString("es-ES")} · {movement.createdBy}</p></div><div className="text-right"><p className={movement.direction==="entrada"?"font-semibold text-emerald-700":"font-semibold text-destructive"}>{movement.direction==="entrada"?"+":"−"}{movement.amount.toLocaleString("es-ES")} {movement.currency}</p><p className="text-xs text-muted-foreground">{movement.type==="traslado"?"Traslado interno":movement.type}</p></div></div>})}{movements.length===0&&<p className="py-6 text-center text-sm text-muted-foreground">Todavía no hay movimientos.</p>}</div>
+      <div className="space-y-2">{movements.slice(0,30).map(movement=>{const box=boxes.find(item=>item.id===movement.boxId);return <div key={movement.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div className="min-w-0"><p className="font-medium">{movement.description}</p><p className="text-xs text-muted-foreground">{box?.name??"Caja"} · {new Date(movement.date).toLocaleString("es-ES")} · {movement.createdBy}</p></div><div className="text-right"><p className={movement.direction==="entrada"?"font-semibold text-emerald-700":"font-semibold text-destructive"}>{movement.direction==="entrada"?"+":"−"}{movement.amount.toLocaleString("es-ES")} {movement.currency}</p><p className="text-xs text-muted-foreground">{movement.type==="traslado"?"Traslado interno":movement.type}{movement.reversedBy?" · Revertido":""}</p>{!movement.reversedBy&&(movement.originType==="manual"||movement.originType==="traslado")&&<Button size="sm" variant="outline" className="mt-2" onClick={()=>{setReversalTarget(movement.id);setReversalReason("");}}>Revertir</Button>}</div></div>})}{movements.length===0&&<p className="py-6 text-center text-sm text-muted-foreground">Todavía no hay movimientos.</p>}</div>
     </SectionCard>
+    {reversalTarget && <SectionCard title="Confirmar reversión" description="Se creará un movimiento compensatorio y el registro original permanecerá en el historial.">
+      <p className="text-sm">La reversión no elimina ni modifica el movimiento original. En un traslado se revierten las dos caras.</p>
+      <Label>Motivo obligatorio</Label>
+      <Input className="mt-1" value={reversalReason} onChange={event=>setReversalReason(event.target.value)} placeholder="Explica por qué se revierte"/>
+      <div className="mt-3 flex gap-2"><Button onClick={saveReversal} disabled={!reversalReason.trim()}>Confirmar reversión</Button><Button variant="outline" onClick={()=>{setReversalTarget(null);setReversalReason("");}}>Cancelar</Button></div>
+    </SectionCard>}
     <SectionCard title="Historial de arqueos" description="Saldo esperado, efectivo contado, diferencia y desglose de billetes.">
       <div className="space-y-3">
         {cashCounts.slice(0,30).map((count) => {
