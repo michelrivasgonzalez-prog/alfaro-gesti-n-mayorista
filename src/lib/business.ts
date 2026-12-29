@@ -301,7 +301,7 @@ export function commitSale(
   const lines = input.lines.map((line) => {
     const product = requiredProduct(state, line.productId);
     validateQuantity(product, line.quantity);
-    if (line.unitPrice < 0) throw new Error("El precio no puede ser negativo.");
+    if (!Number.isFinite(line.unitPrice) || line.unitPrice < 0) throw new Error("El precio debe ser un número válido igual o mayor que cero.");
     const current = next.products.find((item) => item.id === product.id);
     if (!current) throw new Error("El producto no existe.");
     if (!product.active) throw new Error(`${product.name} está inactivo y no puede venderse.`);
@@ -334,7 +334,7 @@ export function commitSale(
   });
   subtotal = round2(subtotal);
   const discount = round2(input.discount);
-  if (discount < 0 || discount > subtotal) {
+  if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) {
     throw new Error("El descuento debe estar entre cero y el subtotal.");
   }
   const total = round2(subtotal - discount);
