@@ -271,13 +271,17 @@ export interface SaleInput {
   date: string;
   type: SaleType;
   clientId: string | null;
+  clientName?: string;
   currency: Currency;
+  exchangeRate?: number;
   paidAmount: number;
   discount: number;
   boxId: string;
   orderId: string | null;
   createdBy: string;
   lines: Array<{ productId: string; quantity: number; unitPrice: number }>;
+  cashTender?: Record<string, number>;
+  cashChange?: Record<string, number>;
 }
 
 export function commitSale(
@@ -290,7 +294,8 @@ export function commitSale(
     ? state.clients.find((item) => item.id === input.clientId)
     : null;
   if (input.clientId && !client) throw new Error("Selecciona un cliente válido.");
-  const exchangeRate = rateFor(state, input.currency);
+  const exchangeRate = input.exchangeRate ?? rateFor(state, input.currency);
+  if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error("La tasa de cambio de la operación no es válida.");
   const next = clone(state);
   const saleId = makeId("ven");
   let subtotal = 0;
@@ -298,16 +303,22 @@ export function commitSale(
   const lines = input.lines.map((line) => {
     const product = requiredProduct(state, line.productId);
     validateQuantity(product, line.quantity);
-    if (line.unitPrice < 0) throw new Error("El precio no puede ser negativo.");
+    if (!Number.isFinite(line.unitPrice) || line.unitPrice < 0) throw new Error("El precio debe ser un número válido igual o mayor que cero.");
     const current = next.products.find((item) => item.id === product.id);
     if (!current) throw new Error("El producto no existe.");
-    if (
-      !next.settings.allowNegativeStock &&
-      current.stockPresentations < line.quantity
-    ) {
-      throw new Error(
-        `Stock insuficiente para ${product.name}: quedan ${current.stockPresentations} ${product.presentation}(s).`,
-      );
+    if (!product.active) throw new Error(`${product.name} está inactivo y no puede venderse.`);
+    const reservedElsewhere = state.orders
+      .filter((order) =>
+        order.id !== input.orderId &&
+        (order.status === "confirmado" || order.status === "parcial"),
+      )
+      .reduce((sum, order) => {
+        const reservedLine = order.lines.find((item) => item.productId === product.id);
+        return sum + (reservedLine ? Math.max(0, reservedLine.quantity - reservedLine.deliveredQuantity) : 0);
+      }, 0);
+    const available = round2(current.stockPresentations - reservedElsewhere);
+    if (!next.settings.allowNegativeStock && available < line.quantity) {
+      throw new Error(`Stock disponible insuficiente para ${product.name}: ${available} ${product.presentation}(s) disponibles; ${reservedElsewhere} reservadas.`);
     }
     current.stockPresentations = round2(current.stockPresentations - line.quantity);
     const total = round2(line.quantity * line.unitPrice);
@@ -325,13 +336,29 @@ export function commitSale(
   });
   subtotal = round2(subtotal);
   const discount = round2(input.discount);
-  if (discount < 0 || discount > subtotal) {
+  if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) {
     throw new Error("El descuento debe estar entre cero y el subtotal.");
   }
   const total = round2(subtotal - discount);
   const paidAmount = round2(input.paidAmount);
-  if (paidAmount < 0 || paidAmount > total) {
+  if (!Number.isFinite(paidAmount) || paidAmount < 0 || paidAmount > total) {
     throw new Error("El cobro debe estar entre cero y el total de la venta.");
+  }
+  const validateBills = (breakdown: Record<string, number> | undefined, label: string) => {
+    if (!breakdown) return 0;
+    const accepted = new Set(["20000", "10000", "5000", "2000", "1000", "500", "200", "100"]);
+    return Object.entries(breakdown).reduce((sum, [denomination, count]) => {
+      if (!accepted.has(denomination)) throw new Error(`Billete no aceptado en ${label}: ${denomination} CUP.`);
+      if (!Number.isInteger(count) || count < 0) throw new Error(`Cantidad de billetes no válida en ${label}.`);
+      return sum + Number(denomination) * count;
+    }, 0);
+  };
+  if (input.currency === "CUP" && (input.cashTender || input.cashChange)) {
+    const received = validateBills(input.cashTender, "el efectivo recibido");
+    const change = validateBills(input.cashChange, "el cambio");
+    if (round2(received - change) !== paidAmount) {
+      throw new Error("El efectivo recibido menos el cambio debe coincidir con el importe cobrado.");
+    }
   }
   const balance = round2(total - paidAmount);
   if (
@@ -344,8 +371,8 @@ export function commitSale(
   }
   if (input.orderId) {
     const order = next.orders.find((item) => item.id === input.orderId);
-    if (!order || order.status === "cancelado" || order.status === "entregado") {
-      throw new Error("El pedido no está disponible para entregar.");
+    if (!order || (order.status !== "confirmado" && order.status !== "parcial")) {
+      throw new Error("El pedido debe estar confirmado y tener una entrega pendiente.");
     }
     for (const line of lines) {
       const orderLine = order.lines.find((item) => item.productId === line.productId);
@@ -369,7 +396,7 @@ export function commitSale(
     date: input.date,
     type: input.type,
     clientId: client?.id ?? null,
-    clientName: client?.name ?? "Cliente predeterminado",
+    clientName: client?.name ?? (input.clientName?.trim() || "Cliente predeterminado"),
     currency: input.currency,
     exchangeRate,
     lines,
@@ -384,6 +411,8 @@ export function commitSale(
     status: "confirmada",
     createdBy: input.createdBy || LOCAL_USER,
     createdAt: nowISO(),
+    ...(input.cashTender ? { cashTender: { ...input.cashTender } } : {}),
+    ...(input.cashChange ? { cashChange: { ...input.cashChange } } : {}),
   };
   next.sales.push(sale);
   if (paidAmount > 0) {
@@ -473,8 +502,27 @@ export function updateOrderStatus(
   const next = clone(state);
   const order = next.orders.find((item) => item.id === orderId);
   if (!order) throw new Error("El pedido no existe.");
-  if (order.status === "entregado" || order.status === "parcial") {
-    throw new Error("Un pedido con entregas no puede cambiar a ese estado.");
+  if (order.status === "entregado") {
+    throw new Error("Un pedido entregado no puede cambiar de estado.");
+  }
+  if (order.status === "parcial" && status === "confirmado") {
+    throw new Error("Un pedido parcialmente entregado no puede volver a confirmarse.");
+  }
+  if (status === "confirmado") {
+    for (const line of order.lines) {
+      const product = requiredProduct(state, line.productId);
+      const reservedByOthers = state.orders
+        .filter((item) => item.id !== order.id && (item.status === "confirmado" || item.status === "parcial"))
+        .reduce((sum, item) => {
+          const match = item.lines.find((entry) => entry.productId === line.productId);
+          return sum + (match ? Math.max(0, match.quantity - match.deliveredQuantity) : 0);
+        }, 0);
+      const available = round2(product.stockPresentations - reservedByOthers);
+      const requested = line.quantity - line.deliveredQuantity;
+      if (!next.settings.allowNegativeStock && available < requested) {
+        throw new Error(`No se puede confirmar el pedido: ${product.name} tiene ${available} ${product.presentation}(s) disponibles y se necesitan ${requested}.`);
+      }
+    }
   }
   order.status = status;
   return next;
@@ -490,6 +538,8 @@ export function deliverOrder(
     boxId: string;
     date: string;
     createdBy: string;
+    cashTender?: Record<string, number>;
+    cashChange?: Record<string, number>;
   },
 ): { state: AppState; id: string } {
   const order = state.orders.find((item) => item.id === input.orderId);
@@ -511,12 +561,15 @@ export function deliverOrder(
     type: order.saleType,
     clientId: order.clientId,
     currency: order.currency,
+    exchangeRate: order.exchangeRate,
     paidAmount: input.paidAmount,
     discount: input.discount,
     boxId: input.boxId,
     orderId: order.id,
     createdBy: input.createdBy,
     lines,
+    ...(input.cashTender ? { cashTender: input.cashTender } : {}),
+    ...(input.cashChange ? { cashChange: input.cashChange } : {}),
   });
 }
 
