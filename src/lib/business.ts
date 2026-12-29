@@ -278,6 +278,8 @@ export interface SaleInput {
   orderId: string | null;
   createdBy: string;
   lines: Array<{ productId: string; quantity: number; unitPrice: number }>;
+  cashTender?: Record<string, number>;
+  cashChange?: Record<string, number>;
 }
 
 export function commitSale(
@@ -301,13 +303,19 @@ export function commitSale(
     if (line.unitPrice < 0) throw new Error("El precio no puede ser negativo.");
     const current = next.products.find((item) => item.id === product.id);
     if (!current) throw new Error("El producto no existe.");
-    if (
-      !next.settings.allowNegativeStock &&
-      current.stockPresentations < line.quantity
-    ) {
-      throw new Error(
-        `Stock insuficiente para ${product.name}: quedan ${current.stockPresentations} ${product.presentation}(s).`,
-      );
+    if (!product.active) throw new Error(`${product.name} está inactivo y no puede venderse.`);
+    const reservedElsewhere = state.orders
+      .filter((order) =>
+        order.id !== input.orderId &&
+        (order.status === "confirmado" || order.status === "parcial"),
+      )
+      .reduce((sum, order) => {
+        const reservedLine = order.lines.find((item) => item.productId === product.id);
+        return sum + (reservedLine ? Math.max(0, reservedLine.quantity - reservedLine.deliveredQuantity) : 0);
+      }, 0);
+    const available = round2(current.stockPresentations - reservedElsewhere);
+    if (!next.settings.allowNegativeStock && available < line.quantity) {
+      throw new Error(`Stock disponible insuficiente para ${product.name}: ${available} ${product.presentation}(s) disponibles; ${reservedElsewhere} reservadas.`);
     }
     current.stockPresentations = round2(current.stockPresentations - line.quantity);
     const total = round2(line.quantity * line.unitPrice);
@@ -330,8 +338,24 @@ export function commitSale(
   }
   const total = round2(subtotal - discount);
   const paidAmount = round2(input.paidAmount);
-  if (paidAmount < 0 || paidAmount > total) {
+  if (!Number.isFinite(paidAmount) || paidAmount < 0 || paidAmount > total) {
     throw new Error("El cobro debe estar entre cero y el total de la venta.");
+  }
+  const validateBills = (breakdown: Record<string, number> | undefined, label: string) => {
+    if (!breakdown) return 0;
+    const accepted = new Set(["20000", "10000", "5000", "2000", "1000", "500", "200", "100"]);
+    return Object.entries(breakdown).reduce((sum, [denomination, count]) => {
+      if (!accepted.has(denomination)) throw new Error(`Billete no aceptado en ${label}: ${denomination} CUP.`);
+      if (!Number.isInteger(count) || count < 0) throw new Error(`Cantidad de billetes no válida en ${label}.`);
+      return sum + Number(denomination) * count;
+    }, 0);
+  };
+  if (input.currency === "CUP" && (input.cashTender || input.cashChange)) {
+    const received = validateBills(input.cashTender, "el efectivo recibido");
+    const change = validateBills(input.cashChange, "el cambio");
+    if (round2(received - change) !== paidAmount) {
+      throw new Error("El efectivo recibido menos el cambio debe coincidir con el importe cobrado.");
+    }
   }
   const balance = round2(total - paidAmount);
   if (
@@ -384,6 +408,8 @@ export function commitSale(
     status: "confirmada",
     createdBy: input.createdBy || LOCAL_USER,
     createdAt: nowISO(),
+    ...(input.cashTender ? { cashTender: { ...input.cashTender } } : {}),
+    ...(input.cashChange ? { cashChange: { ...input.cashChange } } : {}),
   };
   next.sales.push(sale);
   if (paidAmount > 0) {
@@ -473,8 +499,27 @@ export function updateOrderStatus(
   const next = clone(state);
   const order = next.orders.find((item) => item.id === orderId);
   if (!order) throw new Error("El pedido no existe.");
-  if (order.status === "entregado" || order.status === "parcial") {
-    throw new Error("Un pedido con entregas no puede cambiar a ese estado.");
+  if (order.status === "entregado") {
+    throw new Error("Un pedido entregado no puede cambiar de estado.");
+  }
+  if (order.status === "parcial" && status === "confirmado") {
+    throw new Error("Un pedido parcialmente entregado no puede volver a confirmarse.");
+  }
+  if (status === "confirmado") {
+    for (const line of order.lines) {
+      const product = requiredProduct(state, line.productId);
+      const reservedByOthers = state.orders
+        .filter((item) => item.id !== order.id && (item.status === "confirmado" || item.status === "parcial"))
+        .reduce((sum, item) => {
+          const match = item.lines.find((entry) => entry.productId === line.productId);
+          return sum + (match ? Math.max(0, match.quantity - match.deliveredQuantity) : 0);
+        }, 0);
+      const available = round2(product.stockPresentations - reservedByOthers);
+      const requested = line.quantity - line.deliveredQuantity;
+      if (!next.settings.allowNegativeStock && available < requested) {
+        throw new Error(`No se puede confirmar el pedido: ${product.name} tiene ${available} ${product.presentation}(s) disponibles y se necesitan ${requested}.`);
+      }
+    }
   }
   order.status = status;
   return next;
