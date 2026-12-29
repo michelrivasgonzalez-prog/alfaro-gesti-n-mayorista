@@ -96,6 +96,10 @@ export interface Sale {
   status: "confirmada" | "anulada";
   createdBy: string;
   createdAt: string;
+  /** Desglose de billetes CUP recibidos durante el cobro. */
+  cashTender?: Record<string, number>;
+  /** Desglose de billetes CUP entregados como cambio. */
+  cashChange?: Record<string, number>;
 }
 
 export interface OrderLine {
