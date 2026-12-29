@@ -596,6 +596,7 @@ export function registerSupplierPayment(
     throw new Error("La entrada no pertenece al proveedor seleccionado.");
   }
   if (entry.status !== "confirmada") throw new Error("La entrada está anulada.");
+  if (!Number.isFinite(input.amount)) throw new Error("El importe del pago no es válido.");
   const amount = round2(input.amount);
   if (amount <= 0 || amount > entry.balance) {
     throw new Error("El pago debe ser mayor que cero y no superar el saldo.");
