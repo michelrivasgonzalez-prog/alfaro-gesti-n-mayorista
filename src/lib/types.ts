@@ -141,7 +141,8 @@ export type CashMovementType =
   | "retiro"
   | "ingreso"
   | "egreso"
-  | "ajuste";
+  | "ajuste"
+  | "traslado";
 
 export interface CashMovement {
   id: string;
@@ -153,11 +154,13 @@ export interface CashMovement {
   direction: "entrada" | "salida";
   amount: number;
   description: string;
-  originType: "venta" | "entrada" | "cliente" | "proveedor" | "gasto" | "manual";
+  originType: "venta" | "entrada" | "cliente" | "proveedor" | "gasto" | "manual" | "traslado";
   originId: string | null;
   createdBy: string;
   createdAt: string;
   reversedBy: string | null;
+  /** Identificador compartido por la salida y entrada de un traslado interno. */
+  transferId?: string | null;
 }
 
 export interface PaymentAllocation {
