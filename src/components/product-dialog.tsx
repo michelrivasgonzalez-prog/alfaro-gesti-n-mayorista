@@ -23,6 +23,10 @@ import { Switch } from "@/components/ui/switch";
 import { getErrorMessage } from "@/components/common";
 import { useBusiness } from "@/lib/store";
 
+const DEFAULT_CATEGORIES = ["Alimentos", "Bebidas", "Cárnicos", "Lácteos", "Aseo", "Higiene", "Combustibles", "Otros"];
+const DEFAULT_PRESENTATIONS = ["unidad", "paquete", "bolsa", "paca", "caja", "saco", "fardo", "botella", "lata", "galón", "litro", "kilogramo", "libra"];
+const DEFAULT_BASE_UNITS = ["unidad", "pieza", "bolsa", "paquete", "lb", "kg", "g", "litro", "ml", "metro"];
+
 export function ProductDialog({ children }: { children: ReactNode }) {
   const { state, actions } = useBusiness();
   const [open, setOpen] = useState(false);
@@ -38,6 +42,9 @@ export function ProductDialog({ children }: { children: ReactNode }) {
   const [openingStock, setOpeningStock] = useState("0");
   const [averageCost, setAverageCost] = useState("0");
   const [allowFraction, setAllowFraction] = useState(false);
+  const categories = [...new Set([...DEFAULT_CATEGORIES, ...state.products.map((item) => item.category).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "es"));
+  const presentations = [...new Set([...DEFAULT_PRESENTATIONS, ...state.products.map((item) => item.presentation).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "es"));
+  const baseUnits = [...new Set([...DEFAULT_BASE_UNITS, ...state.products.map((item) => item.baseUnit).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "es"));
 
   function reset() {
     setName("");
@@ -56,6 +63,10 @@ export function ProductDialog({ children }: { children: ReactNode }) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (!category || !presentation || !baseUnit) {
+      toast.error("Selecciona una categoría, presentación y unidad base.");
+      return;
+    }
     try {
       actions.addProduct({
         name,
@@ -103,12 +114,10 @@ export function ProductDialog({ children }: { children: ReactNode }) {
             </div>
             <div className="space-y-2">
               <Label htmlFor="product-category">Categoría</Label>
-              <Input
-                id="product-category"
-                value={category}
-                onChange={(event) => setCategory(event.target.value)}
-                placeholder="Alimentos"
-              />
+              <Select value={category} onValueChange={setCategory}>
+                <SelectTrigger id="product-category"><SelectValue placeholder="Selecciona una categoría" /></SelectTrigger>
+                <SelectContent>{categories.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label>Proveedor habitual</Label>
@@ -128,23 +137,17 @@ export function ProductDialog({ children }: { children: ReactNode }) {
             </div>
             <div className="space-y-2">
               <Label htmlFor="product-presentation">Presentación comercial</Label>
-              <Input
-                id="product-presentation"
-                value={presentation}
-                onChange={(event) => setPresentation(event.target.value)}
-                placeholder="paca, caja, saco, galón…"
-                required
-              />
+              <Select value={presentation} onValueChange={setPresentation}>
+                <SelectTrigger id="product-presentation"><SelectValue placeholder="Selecciona una presentación" /></SelectTrigger>
+                <SelectContent>{presentations.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="product-base-unit">Unidad base</Label>
-              <Input
-                id="product-base-unit"
-                value={baseUnit}
-                onChange={(event) => setBaseUnit(event.target.value)}
-                placeholder="bolsa, lb, paquete…"
-                required
-              />
+              <Select value={baseUnit} onValueChange={setBaseUnit}>
+                <SelectTrigger id="product-base-unit"><SelectValue placeholder="Selecciona una unidad base" /></SelectTrigger>
+                <SelectContent>{baseUnits.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="product-equivalence">Equivalencia por presentación</Label>
