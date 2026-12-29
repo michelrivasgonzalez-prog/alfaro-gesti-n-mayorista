@@ -35,6 +35,10 @@ export const Route = createFileRoute("/pedidos")({
 function newLine(productId = "", unitPrice = 0): DraftLine {
   return { key: crypto.randomUUID(), productId, quantity: "1", unitPrice: String(unitPrice) };
 }
+function suggestedPrice(product: { priceWholesaleCUP: number; priceRetailCUP: number | null }, type: SaleType, currency: Currency, rate: number): number {
+  const cupPrice = type === "mayorista" ? product.priceWholesaleCUP : product.priceRetailCUP ?? product.priceWholesaleCUP;
+  return currency === "CUP" ? cupPrice : rate > 0 ? Math.round((cupPrice / rate + Number.EPSILON) * 100) / 100 : 0;
+}
 function billBreakdown(counts: Record<string, string>): Record<string, number> {
   return DENOMINATIONS.reduce<Record<string, number>>((result, denomination) => {
     const count = Number(counts[String(denomination)] || 0);
@@ -100,6 +104,7 @@ function OrdersPage() {
       if (!lines.length || lines.some((line) => !line.productId || !Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0 || !Number.isFinite(Number(line.unitPrice)) || Number(line.unitPrice) < 0)) throw new Error("Revisa los productos, cantidades y precios del pedido.");
       if (new Set(lines.map((line) => line.productId)).size !== lines.length) throw new Error("No repitas el mismo producto en varias líneas.");
       if (orderSubtotal <= 0) throw new Error("El pedido debe tener un importe mayor que cero.");
+      if (currency === "USD" && state.currentRate <= 0) throw new Error("Configura la tasa USD→CUP antes de crear pedidos en USD.");
       const id = actions.createOrder({
         date: new Date(date + "T12:00:00.000Z").toISOString(),
         clientId: clientId === "none" ? null : clientId,
@@ -176,8 +181,8 @@ function OrdersPage() {
           <form onSubmit={submitOrder} className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2"><Label>Cliente</Label><Select value={clientId} onValueChange={setClientId}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Cliente ocasional / sin ficha</SelectItem>{clients.map((client) => <SelectItem key={client.id} value={client.id}>{client.name} · {client.type}</SelectItem>)}</SelectContent></Select>{clientId === "none" && <Input value={clientName} onChange={(event) => setClientName(event.target.value)} placeholder="Nombre del cliente (opcional)" />}</div>
-              <div className="space-y-2"><Label>Tipo de venta</Label><Select value={saleType} onValueChange={(value) => setSaleType(value as SaleType)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="mayorista">Mayorista</SelectItem><SelectItem value="detalle">Al detalle</SelectItem></SelectContent></Select></div>
-              <div className="space-y-2"><Label>Moneda</Label><Select value={currency} onValueChange={(value) => setCurrency(value as Currency)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="CUP">CUP</SelectItem><SelectItem value="USD">USD</SelectItem></SelectContent></Select></div>
+              <div className="space-y-2"><Label>Tipo de venta</Label><Select value={saleType} onValueChange={(value) => { const nextType = value as SaleType; setSaleType(nextType); setLines((current) => current.map((line) => { const product = products.find((item) => item.id === line.productId); return product ? { ...line, unitPrice: String(suggestedPrice(product, nextType, currency, state.currentRate)) } : line; })); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="mayorista">Mayorista</SelectItem><SelectItem value="detalle">Al detalle</SelectItem></SelectContent></Select></div>
+              <div className="space-y-2"><Label>Moneda</Label><Select value={currency} onValueChange={(value) => { const nextCurrency = value as Currency; setCurrency(nextCurrency); setLines((current) => current.map((line) => { const product = products.find((item) => item.id === line.productId); return product ? { ...line, unitPrice: String(suggestedPrice(product, saleType, nextCurrency, state.currentRate)) } : line; })); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="CUP">CUP</SelectItem><SelectItem value="USD">USD</SelectItem></SelectContent></Select>{currency === "USD" && <p className="text-xs text-muted-foreground">{state.currentRate > 0 ? "Precios sugeridos convertidos con la tasa actual de " + formatNumber(state.currentRate) + " CUP/USD." : "Configura la tasa USD→CUP antes de crear pedidos."}</p>}</div>
               <div className="space-y-2"><Label>Fecha</Label><Input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></div>
             </div>
             <div className="space-y-3">
@@ -185,7 +190,7 @@ function OrdersPage() {
               {lines.map((line, index) => {
                 const product = products.find((item) => item.id === line.productId);
                 return <div key={line.key} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,2fr)_1fr_1fr_auto] sm:items-end">
-                  <div className="space-y-2"><Label>Producto {index + 1}</Label><Select value={line.productId} onValueChange={(value) => { const selected = products.find((item) => item.id === value); updateLine(line.key, { productId: value, unitPrice: String(selected ? (saleType === "mayorista" ? selected.priceWholesaleCUP : selected.priceRetailCUP ?? selected.priceWholesaleCUP) : 0) }); }}><SelectTrigger><SelectValue placeholder="Seleccionar producto" /></SelectTrigger><SelectContent>{products.map((item) => <SelectItem key={item.id} value={item.id}>{item.name} · {item.presentation}</SelectItem>)}</SelectContent></Select>{product && <p className="text-xs text-muted-foreground">Existencia física: {formatNumber(product.stockPresentations)} {product.presentation}(s)</p>}</div>
+                  <div className="space-y-2"><Label>Producto {index + 1}</Label><Select value={line.productId} onValueChange={(value) => { const selected = products.find((item) => item.id === value); updateLine(line.key, { productId: value, unitPrice: String(selected ? suggestedPrice(selected, saleType, currency, state.currentRate) : 0) }); }}><SelectTrigger><SelectValue placeholder="Seleccionar producto" /></SelectTrigger><SelectContent>{products.map((item) => <SelectItem key={item.id} value={item.id}>{item.name} · {item.presentation}</SelectItem>)}</SelectContent></Select>{product && <p className="text-xs text-muted-foreground">Existencia física: {formatNumber(product.stockPresentations)} {product.presentation}(s)</p>}</div>
                   <div className="space-y-2"><Label>Cantidad</Label><Input type="number" min={product?.allowFraction ? "0.001" : "1"} step={product?.allowFraction ? "0.001" : "1"} value={line.quantity} onChange={(event) => updateLine(line.key, { quantity: event.target.value })} /></div>
                   <div className="space-y-2"><Label>Precio unitario</Label><Input type="number" min="0" step="0.01" value={line.unitPrice} onChange={(event) => updateLine(line.key, { unitPrice: event.target.value })} /></div>
                   <Button type="button" size="icon" variant="ghost" aria-label="Eliminar línea" disabled={lines.length === 1} onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}><Trash2 className="h-4 w-4" /></Button>
