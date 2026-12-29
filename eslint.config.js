@@ -7,6 +7,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   { ignores: ["dist", ".output", ".vinxi", ".oj-cache"] },
+  eslintPluginPrettier,
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],
@@ -38,5 +39,4 @@ export default tseslint.config(
       "prettier/prettier": "off",
     },
   },
-  eslintPluginPrettier,
 );
