@@ -271,6 +271,7 @@ export interface SaleInput {
   date: string;
   type: SaleType;
   clientId: string | null;
+  clientName?: string;
   currency: Currency;
   paidAmount: number;
   discount: number;
@@ -393,7 +394,7 @@ export function commitSale(
     date: input.date,
     type: input.type,
     clientId: client?.id ?? null,
-    clientName: client?.name ?? "Cliente predeterminado",
+    clientName: client?.name ?? (input.clientName?.trim() || "Cliente predeterminado"),
     currency: input.currency,
     exchangeRate,
     lines,
