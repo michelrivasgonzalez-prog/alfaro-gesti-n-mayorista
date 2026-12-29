@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commitOrder, commitSale, deliverOrder, getCashBalance, registerCashTransfer, updateOrderStatus } from "./business";
+import { commitOrder, commitSale, deliverOrder, getCashBalance, recordCashCount, registerCashTransfer, updateOrderStatus } from "./business";
 import { createDemoState } from "./demo-data";
 
 function saleInput(state: ReturnType<typeof createDemoState>, quantity = 1) {
@@ -142,5 +142,18 @@ describe("tesorería y traslados internos", () => {
     });
     expect(getCashBalance(next, "USD", "caja-2")).toBe(50);
     expect(getCashBalance(next, "USD", "caja-1")).toBe(25);
+  });
+});
+
+describe("arqueos de tesorería", () => {
+  it("conserva el desglose de billetes capturado", () => {
+    const state = createDemoState();
+    const next = recordCashCount(state, {
+      boxId: "caja-2", date: new Date().toISOString(), currency: "CUP",
+      physicalAmount: 20500, billCounts: { "20000": 1, "500": 1 },
+      notes: "Conteo de prueba", createdBy: "Prueba",
+    });
+    expect(next.cashCounts.at(-1)?.billCounts).toEqual({ "20000": 1, "500": 1 });
+    expect(next.cashCounts.at(-1)?.physicalAmount).toBe(20500);
   });
 });
