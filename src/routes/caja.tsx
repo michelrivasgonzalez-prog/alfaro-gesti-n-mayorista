@@ -67,7 +67,7 @@ function TreasuryPage() {
       if (!hasDenominationCount && physical.trim() === "") throw new Error("Introduce el efectivo físico o el conteo por denominaciones.");
       const value = hasDenominationCount ? totalCount : Number(physical);
       if (!Number.isFinite(value) || value < 0) throw new Error("El efectivo físico no es válido.");
-      actions.recordCashCount({ boxId, date: new Date(date).toISOString(), currency, physicalAmount: value, notes, createdBy: currentUser });
+      actions.recordCashCount({ boxId, date: new Date(date).toISOString(), currency, physicalAmount: value, billCounts: Object.fromEntries(Object.entries(counts).filter(([, count]) => Number(count) > 0).map(([bill, count]) => [bill, Number(count)])), notes, createdBy: currentUser });
       toast.success("Arqueo guardado. La diferencia queda registrada para revisión.");
       setPhysical(""); setNotes(""); setCounts({});
     } catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo guardar el arqueo."); }
