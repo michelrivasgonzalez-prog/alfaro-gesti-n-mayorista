@@ -101,7 +101,10 @@ describe("tesorería y traslados internos", () => {
   });
 
   it("traslada efectivo sin cambiar el total ni crear un ingreso comercial", () => {
-    const state = createDemoState();
+    const state = registerManualCashMovement(createDemoState(), {
+      date: new Date().toISOString(), type: "ingreso", direction: "entrada",
+      currency: "CUP", amount: 1000, boxId: "caja-2", description: "Fondo inicial", createdBy: "Prueba",
+    });
     const before = getCashBalance(state, "CUP", "caja-1") + getCashBalance(state, "CUP", "caja-2");
     const next = registerCashTransfer(state, {
       date: new Date().toISOString(), fromBoxId: "caja-2", toBoxId: "caja-1",
@@ -174,7 +177,10 @@ describe("validación del conteo de fajos", () => {
 
 describe("reversiones auditadas de tesorería", () => {
   it("revierte un movimiento manual sin borrar el original", () => {
-    const state = createDemoState();
+    const state = registerManualCashMovement(createDemoState(), {
+      date: new Date().toISOString(), type: "ingreso", direction: "entrada",
+      currency: "CUP", amount: 500, boxId: "caja-2", description: "Fondo inicial", createdBy: "Prueba",
+    });
     const before = getCashBalance(state, "CUP", "caja-2");
     const next = registerCashTransfer(state, {
       date: new Date().toISOString(), fromBoxId: "caja-2", toBoxId: "caja-1",
