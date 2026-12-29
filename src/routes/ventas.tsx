@@ -40,6 +40,7 @@ function SalesPage() {
   const [showForm, setShowForm] = useState(search.nueva === true);
   const [saleType, setSaleType] = useState<SaleType>("mayorista");
   const [clientId, setClientId] = useState("none");
+  const [clientName, setClientName] = useState("");
   const [currency, setCurrency] = useState<Currency>("CUP");
   const [date, setDate] = useState(todayISO());
   const [discount, setDiscount] = useState("0");
@@ -90,6 +91,7 @@ function SalesPage() {
   function resetForm() {
     setSaleType("mayorista");
     setClientId("none");
+    setClientName("");
     setCurrency("CUP");
     setDate(todayISO());
     setDiscount("0");
@@ -112,6 +114,7 @@ function SalesPage() {
         date: new Date(date + "T12:00:00.000Z").toISOString(),
         type: saleType,
         clientId: clientId === "none" ? null : clientId,
+        clientName: clientId === "none" ? clientName : "",
         currency,
         paidAmount,
         discount: safeDiscount,
@@ -137,9 +140,9 @@ function SalesPage() {
       </PageHeader>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard title="Ventas registradas" value={String(state.sales.filter((sale) => sale.status === "confirmada").length)} icon={ReceiptText} />
-        <StatCard title="Venta del día" value={formatMoney(state.sales.filter((sale) => sale.status === "confirmada" && sale.date.slice(0, 10) === todayISO()).reduce((sum, sale) => sum + sale.total, 0), "CUP")} icon={ShoppingCart} />
-        <StatCard title="Cobrado hoy" value={formatMoney(state.sales.filter((sale) => sale.status === "confirmada" && sale.date.slice(0, 10) === todayISO()).reduce((sum, sale) => sum + sale.paidAmount, 0), "CUP")} icon={Banknote} />
-        <StatCard title="Saldos pendientes" value={formatMoney(state.sales.filter((sale) => sale.status === "confirmada").reduce((sum, sale) => sum + sale.balance, 0), "CUP")} icon={CircleDollarSign} tone="warning" />
+        <StatCard title="Ventas hoy · CUP" value={formatMoney(state.sales.filter((sale) => sale.status === "confirmada" && sale.currency === "CUP" && sale.date.slice(0, 10) === todayISO()).reduce((sum, sale) => sum + sale.total, 0), "CUP")} icon={ShoppingCart} />
+        <StatCard title="Cobrado hoy · CUP" value={formatMoney(state.sales.filter((sale) => sale.status === "confirmada" && sale.currency === "CUP" && sale.date.slice(0, 10) === todayISO()).reduce((sum, sale) => sum + sale.paidAmount, 0), "CUP")} icon={Banknote} />
+        <StatCard title="Pendiente · CUP" value={formatMoney(state.sales.filter((sale) => sale.status === "confirmada" && sale.currency === "CUP").reduce((sum, sale) => sum + sale.balance, 0), "CUP")} icon={CircleDollarSign} tone="warning" />
       </section>
 
       {showForm && <Card>
@@ -155,7 +158,7 @@ function SalesPage() {
                   const nextType = value as SaleType; setSaleType(nextType);
                   setLines((current) => current.map((line) => { const product = activeProducts.find((item) => item.id === line.productId); return product ? { ...line, unitPrice: String(nextType === "mayorista" ? product.priceWholesaleCUP : product.priceRetailCUP ?? product.priceWholesaleCUP) } : line; }));
                 }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="mayorista">Mayorista</SelectItem><SelectItem value="detalle">Al detalle</SelectItem></SelectContent></Select></div>
-                <div className="space-y-2"><Label>Cliente</Label><Select value={clientId} onValueChange={setClientId}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Cliente predeterminado</SelectItem>{activeClients.map((client) => <SelectItem key={client.id} value={client.id}>{client.name} · {client.type}</SelectItem>)}</SelectContent></Select>{clientId !== "none" && <p className="text-xs text-muted-foreground">{activeClients.find((client) => client.id === clientId)?.type === "mayorista" ? "Cliente mayorista registrado: puede comprar a crédito." : "Cliente minorista: pago completo obligatorio."}</p>}</div>
+                <div className="space-y-2"><Label>Cliente</Label><Select value={clientId} onValueChange={setClientId}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Cliente ocasional / predeterminado</SelectItem>{activeClients.map((client) => <SelectItem key={client.id} value={client.id}>{client.name} · {client.type}</SelectItem>)}</SelectContent></Select>{clientId === "none" ? <Input value={clientName} onChange={(event) => setClientName(event.target.value)} placeholder="Nombre del cliente (opcional)" /> : <p className="text-xs text-muted-foreground">{activeClients.find((client) => client.id === clientId)?.type === "mayorista" ? "Cliente mayorista registrado: puede comprar a crédito." : "Cliente minorista: pago completo obligatorio."}</p>}</div>
                 <div className="space-y-2"><Label>Moneda</Label><Select value={currency} onValueChange={(value) => { setCurrency(value as Currency); setCashCounts({}); setChangeCounts({}); setUsdReceived("0"); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="CUP">CUP</SelectItem><SelectItem value="USD">USD</SelectItem></SelectContent></Select>{currency === "USD" && <p className="text-xs text-muted-foreground">Introduce el importe USD recibido; no se inventan denominaciones.</p>}</div>
                 <div className="space-y-2"><Label>Fecha</Label><Input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></div>
               </div>
