@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commitOrder, commitSale, deliverOrder, getCashBalance, recordCashCount, registerCashTransfer, updateOrderStatus } from "./business";
+import { commitOrder, commitSale, deliverOrder, getCashBalance, recordCashCount, registerCashTransfer, registerManualCashMovement, reverseCashMovement, updateOrderStatus } from "./business";
 import { createDemoState } from "./demo-data";
 
 function saleInput(state: ReturnType<typeof createDemoState>, quantity = 1) {
@@ -101,7 +101,10 @@ describe("tesorería y traslados internos", () => {
   });
 
   it("traslada efectivo sin cambiar el total ni crear un ingreso comercial", () => {
-    const state = createDemoState();
+    const state = registerManualCashMovement(createDemoState(), {
+      date: new Date().toISOString(), type: "ingreso", direction: "entrada",
+      currency: "CUP", amount: 1000, boxId: "caja-2", description: "Fondo inicial", createdBy: "Prueba",
+    });
     const before = getCashBalance(state, "CUP", "caja-1") + getCashBalance(state, "CUP", "caja-2");
     const next = registerCashTransfer(state, {
       date: new Date().toISOString(), fromBoxId: "caja-2", toBoxId: "caja-1",
@@ -155,5 +158,52 @@ describe("arqueos de tesorería", () => {
     });
     expect(next.cashCounts.at(-1)?.billCounts).toEqual({ "20000": 1, "500": 1 });
     expect(next.cashCounts.at(-1)?.physicalAmount).toBe(20500);
+  });
+});
+
+describe("validación del conteo de fajos", () => {
+  it("rechaza cantidades de billetes fraccionarias o negativas", () => {
+    const state = createDemoState();
+    expect(() => recordCashCount(state, {
+      boxId: "caja-2", date: new Date().toISOString(), currency: "CUP",
+      physicalAmount: 100, billCounts: { "100": 1.5 }, notes: "", createdBy: "Prueba",
+    })).toThrow(/números enteros/);
+    expect(() => recordCashCount(state, {
+      boxId: "caja-2", date: new Date().toISOString(), currency: "CUP",
+      physicalAmount: 100, billCounts: { "100": -1 }, notes: "", createdBy: "Prueba",
+    })).toThrow(/números enteros/);
+  });
+});
+
+describe("reversiones auditadas de tesorería", () => {
+  it("revierte un movimiento manual sin borrar el original", () => {
+    const state = registerManualCashMovement(createDemoState(), {
+      date: new Date().toISOString(), type: "ingreso", direction: "entrada",
+      currency: "CUP", amount: 500, boxId: "caja-2", description: "Fondo inicial", createdBy: "Prueba",
+    });
+    const before = getCashBalance(state, "CUP", "caja-2");
+    const next = registerCashTransfer(state, {
+      date: new Date().toISOString(), fromBoxId: "caja-2", toBoxId: "caja-1",
+      currency: "CUP", amount: 500, description: "Traslado para reversión", createdBy: "Prueba",
+    });
+    const movement = next.cashMovements.find((item) => item.type === "traslado" && item.direction === "salida");
+    if (!movement) throw new Error("Falta el movimiento de prueba.");
+    const reverted = reverseCashMovement(next, movement.id, "Error de registro", "Prueba");
+    expect(reverted.cashMovements).toHaveLength(next.cashMovements.length + 2);
+    expect(reverted.cashMovements.find((item) => item.id === movement.id)?.reversedBy).toBeTruthy();
+    expect(getCashBalance(reverted, "CUP", "caja-2")).toBe(before);
+    expect(getCashBalance(reverted, "CUP", "caja-1")).toBe(getCashBalance(state, "CUP", "caja-1"));
+  });
+
+  it("impide repetir una reversión y exige motivo", () => {
+    const state = registerManualCashMovement(createDemoState(), {
+      date: new Date().toISOString(), type: "ingreso", direction: "entrada",
+      currency: "CUP", amount: 100, boxId: "caja-2",
+      description: "Ingreso de prueba", createdBy: "Prueba",
+    });
+    const movement = state.cashMovements[state.cashMovements.length - 1];
+    expect(() => reverseCashMovement(state, movement.id, "", "Prueba")).toThrow(/motivo/);
+    const once = reverseCashMovement(state, movement.id, "Corrección", "Prueba");
+    expect(() => reverseCashMovement(once, movement.id, "Segundo intento", "Prueba")).toThrow(/ya fue revertido/);
   });
 });

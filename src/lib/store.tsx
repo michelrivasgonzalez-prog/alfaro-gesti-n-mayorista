@@ -20,6 +20,7 @@ import {
   registerExpense,
   registerManualCashMovement,
   registerCashTransfer,
+  reverseCashMovement,
   registerSupplierPayment,
   updateExchangeRate,
   updateOrderStatus,
@@ -90,6 +91,7 @@ interface BusinessActions {
     createdBy: string;
   }) => void;
   registerCashTransfer: (input: { date: string; fromBoxId: string; toBoxId: string; currency: Currency; amount: number; description: string; createdBy: string }) => void;
+  reverseCashMovement: (movementId: string, reason: string, createdBy: string) => void;
   registerManualCashMovement: (input: {
     date: string;
     type: Extract<CashMovementType, "apertura" | "retiro" | "ingreso" | "egreso" | "ajuste">;
@@ -216,6 +218,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
       update((current) => registerSupplierPayment(current, input)),
     registerExpense: (input) => update((current) => registerExpense(current, input)),
     registerCashTransfer: (input) => update((current) => registerCashTransfer(current, input)),
+    reverseCashMovement: (movementId, reason, createdBy) => update((current) => reverseCashMovement(current, movementId, reason, createdBy)),
     registerManualCashMovement: (input) =>
       update((current) => registerManualCashMovement(current, input)),
     recordCashCount: (input) => update((current) => recordCashCount(current, input)),

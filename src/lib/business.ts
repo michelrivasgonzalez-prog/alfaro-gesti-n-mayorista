@@ -816,6 +816,42 @@ export function registerCashTransfer(state: AppState, input: CashTransferInput):
   return next;
 }
 
+/** Revierte movimientos manuales o traslados sin borrar el registro original. */
+export function reverseCashMovement(state: AppState, movementId: string, reason: string, createdBy: string): AppState {
+  const original = state.cashMovements.find((movement) => movement.id === movementId);
+  if (!original) throw new Error("No se encontró el movimiento.");
+  if (original.reversedBy) throw new Error("Este movimiento ya fue revertido.");
+  if (original.originType !== "manual" && original.originType !== "traslado") {
+    throw new Error("Este movimiento debe revertirse desde su operación de origen.");
+  }
+  if (!reason.trim()) throw new Error("Escribe el motivo de la reversión.");
+  const originals = original.transferId
+    ? state.cashMovements.filter((movement) => movement.transferId === original.transferId)
+    : [original];
+  if (originals.some((movement) => movement.reversedBy)) throw new Error("El traslado ya fue revertido total o parcialmente.");
+  const next = clone(state);
+  for (const movement of originals) {
+    const reversal = newMovement({
+      boxId: movement.boxId,
+      date: nowISO(),
+      currency: movement.currency,
+      exchangeRate: movement.exchangeRate,
+      type: movement.type,
+      direction: movement.direction === "entrada" ? "salida" : "entrada",
+      amount: movement.amount,
+      description: `Reversión de ${movement.id}: ${reason.trim()}`,
+      originType: movement.originType,
+      originId: movement.originId,
+      createdBy: createdBy || LOCAL_USER,
+    });
+    if (movement.transferId) reversal.transferId = `rev-${movement.transferId}`;
+    next.cashMovements.push(reversal);
+    const target = next.cashMovements.find((item) => item.id === movement.id);
+    if (target) target.reversedBy = reversal.id;
+  }
+  return next;
+}
+
 export function recordCashCount(
   state: AppState,
   input: {
@@ -828,7 +864,8 @@ export function recordCashCount(
     createdBy: string;
   },
 ): AppState {
-  if (input.physicalAmount < 0) throw new Error("El efectivo físico no puede ser negativo.");
+  if (!Number.isFinite(input.physicalAmount) || input.physicalAmount < 0) throw new Error("El efectivo físico no puede ser negativo.");
+  if (input.billCounts && Object.values(input.billCounts).some((count) => !Number.isInteger(count) || count < 0)) throw new Error("Las cantidades de billetes deben ser números enteros no negativos.");
   const expected = getCashBalance(state, input.currency, input.boxId);
   const next = clone(state);
   const count: CashCount = {
@@ -891,8 +928,7 @@ export function getCashBalance(
       .filter(
         (movement) =>
           movement.boxId === boxId &&
-          movement.currency === currency &&
-          !movement.reversedBy,
+          movement.currency === currency,
       )
       .reduce(
         (sum, movement) =>

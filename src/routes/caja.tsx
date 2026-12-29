@@ -16,6 +16,7 @@ export const Route = createFileRoute("/caja")({
 });
 
 const currencies: Currency[] = ["CUP", "USD"];
+function bundleSummary(notes: number) { const fullBundles = Math.floor(notes / 100); return { fullBundles, looseNotes: notes % 100, bands: Math.floor(fullBundles / 5), looseBundles: fullBundles % 5 }; }
 
 function TreasuryPage() {
   const { state, actions, currentUser } = useBusiness();
@@ -33,9 +34,12 @@ function TreasuryPage() {
   const [notes, setNotes] = useState("");
   const [counts, setCounts] = useState<Record<number, string>>({});
   const [date, setDate] = useState(new Date().toISOString().slice(0,16));
+  const [reversalTarget, setReversalTarget] = useState<string | null>(null);
+  const [reversalReason, setReversalReason] = useState("");
   const boxes = state.cashBoxes.filter((box) => box.active);
   const balance = (id: string, curr: Currency) => getCashBalance(state, curr, id);
   const movements = useMemo(() => [...state.cashMovements].sort((a,b) => b.date.localeCompare(a.date)), [state.cashMovements]);
+  const cashCounts = useMemo(() => [...state.cashCounts].sort((a,b) => b.date.localeCompare(a.date)), [state.cashCounts]);
   const bills = currency === "CUP" ? [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10] : [100, 50, 20, 10, 5, 1];
   const totalCount = bills.reduce((sum, bill) => sum + bill * Number(counts[bill] || 0), 0);
 
@@ -61,8 +65,18 @@ function TreasuryPage() {
     } catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo registrar el traslado."); }
   }
 
+  function saveReversal() {
+    if (!reversalTarget) return;
+    try {
+      actions.reverseCashMovement(reversalTarget, reversalReason, currentUser);
+      toast.success("Movimiento revertido y conservado en el historial.");
+      setReversalTarget(null); setReversalReason("");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo revertir el movimiento."); }
+  }
+
   function saveCount() {
     try {
+      if (bills.some((bill) => !Number.isInteger(Number(counts[bill] || 0)) || Number(counts[bill] || 0) < 0)) throw new Error("Las cantidades de billetes deben ser enteros no negativos.");
       const hasDenominationCount = bills.some((bill) => Number(counts[bill] || 0) > 0);
       if (!hasDenominationCount && physical.trim() === "") throw new Error("Introduce el efectivo físico o el conteo por denominaciones.");
       const value = hasDenominationCount ? totalCount : Number(physical);
@@ -119,14 +133,37 @@ function TreasuryPage() {
         <div><Label>Conteo físico manual</Label><Input className="mt-1" type="number" min="0" value={physical} onChange={e=>setPhysical(e.target.value)} placeholder="Opcional si cuentas billetes"/></div>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {bills.map(bill=><div key={bill}><Label>{bill.toLocaleString("es-ES")} {currency}</Label><Input className="mt-1" type="number" min="0" step="1" value={counts[bill]??""} onChange={e=>setCounts(prev=>({...prev,[bill]:e.target.value}))} placeholder="Cantidad"/></div>)}
+        {bills.map(bill=>{const n=Number(counts[bill]||0);const bundle=bundleSummary(n);return <div key={bill} className="rounded-lg border p-3"><Label>{bill.toLocaleString("es-ES")} {currency}</Label><Input className="mt-1" type="number" min="0" step="1" value={counts[bill]??""} onChange={e=>setCounts(prev=>({...prev,[bill]:e.target.value}))} placeholder="Cantidad de billetes"/><p className="mt-2 text-xs text-muted-foreground">{bundle.fullBundles} fajos completos · {bundle.looseNotes} sueltos</p><p className="text-xs text-muted-foreground">{bundle.bands} ligas de 5 fajos · {bundle.looseBundles} fajos sin ligar</p><p className="mt-1 text-sm font-medium">{(n*bill).toLocaleString("es-ES")} {currency}</p></div>})}
       </div>
       <div className="mt-4 rounded-lg bg-muted p-3 text-sm">Total contado: <strong>{totalCount.toLocaleString("es-ES")} {currency}</strong> · Saldo esperado: <strong>{balance(boxId,currency).toLocaleString("es-ES")} {currency}</strong></div>
       <div className="mt-3"><Label>Observaciones / incidencias</Label><Input className="mt-1" value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Explica cualquier diferencia"/></div>
       <Button className="mt-4" onClick={saveCount}><ClipboardCheck className="mr-2 h-4 w-4"/>Guardar arqueo</Button>
     </SectionCard>}
     <SectionCard title="Últimos movimientos" description="Entradas, salidas y traslados por caja, con moneda y responsable.">
-      <div className="space-y-2">{movements.slice(0,30).map(movement=>{const box=boxes.find(item=>item.id===movement.boxId);return <div key={movement.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div className="min-w-0"><p className="font-medium">{movement.description}</p><p className="text-xs text-muted-foreground">{box?.name??"Caja"} · {new Date(movement.date).toLocaleString("es-ES")} · {movement.createdBy}</p></div><div className="text-right"><p className={movement.direction==="entrada"?"font-semibold text-emerald-700":"font-semibold text-destructive"}>{movement.direction==="entrada"?"+":"−"}{movement.amount.toLocaleString("es-ES")} {movement.currency}</p><p className="text-xs text-muted-foreground">{movement.type==="traslado"?"Traslado interno":movement.type}</p></div></div>})}{movements.length===0&&<p className="py-6 text-center text-sm text-muted-foreground">Todavía no hay movimientos.</p>}</div>
+      <div className="space-y-2">{movements.slice(0,30).map(movement=>{const box=boxes.find(item=>item.id===movement.boxId);return <div key={movement.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div className="min-w-0"><p className="font-medium">{movement.description}</p><p className="text-xs text-muted-foreground">{box?.name??"Caja"} · {new Date(movement.date).toLocaleString("es-ES")} · {movement.createdBy}</p></div><div className="text-right"><p className={movement.direction==="entrada"?"font-semibold text-emerald-700":"font-semibold text-destructive"}>{movement.direction==="entrada"?"+":"−"}{movement.amount.toLocaleString("es-ES")} {movement.currency}</p><p className="text-xs text-muted-foreground">{movement.type==="traslado"?"Traslado interno":movement.type}{movement.reversedBy?" · Revertido":""}</p>{!movement.reversedBy&&(movement.originType==="manual"||movement.originType==="traslado")&&<Button size="sm" variant="outline" className="mt-2" onClick={()=>{setReversalTarget(movement.id);setReversalReason("");}}>Revertir</Button>}</div></div>})}{movements.length===0&&<p className="py-6 text-center text-sm text-muted-foreground">Todavía no hay movimientos.</p>}</div>
+    </SectionCard>
+    {reversalTarget && <SectionCard title="Confirmar reversión" description="Se creará un movimiento compensatorio y el registro original permanecerá en el historial.">
+      <p className="text-sm">La reversión no elimina ni modifica el movimiento original. En un traslado se revierten las dos caras.</p>
+      <Label>Motivo obligatorio</Label>
+      <Input className="mt-1" value={reversalReason} onChange={event=>setReversalReason(event.target.value)} placeholder="Explica por qué se revierte"/>
+      <div className="mt-3 flex gap-2"><Button onClick={saveReversal} disabled={!reversalReason.trim()}>Confirmar reversión</Button><Button variant="outline" onClick={()=>{setReversalTarget(null);setReversalReason("");}}>Cancelar</Button></div>
+    </SectionCard>}
+    <SectionCard title="Historial de arqueos" description="Saldo esperado, efectivo contado, diferencia y desglose de billetes.">
+      <div className="space-y-3">
+        {cashCounts.slice(0,30).map((count) => {
+          const box = boxes.find((item) => item.id === count.boxId);
+          return <div key={count.id} className="rounded-lg border p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div><p className="font-semibold">{box?.name ?? "Caja"} · {count.currency}</p><p className="text-xs text-muted-foreground">{new Date(count.date).toLocaleString("es-ES")} · {count.createdBy}</p></div>
+              <p className={count.difference === 0 ? "font-semibold text-emerald-700" : "font-semibold text-amber-700"}>{count.difference > 0 ? "+" : ""}{count.difference.toLocaleString("es-ES")} {count.currency}</p>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2 text-sm"><p>Esperado: <strong>{count.expectedAmount.toLocaleString("es-ES")}</strong></p><p>Contado: <strong>{count.physicalAmount.toLocaleString("es-ES")}</strong></p></div>
+            {count.billCounts && <div className="mt-2 flex flex-wrap gap-2">{Object.entries(count.billCounts).filter(([, n]) => n > 0).map(([denomination, n]) => <span key={denomination} className="rounded bg-muted px-2 py-1 text-xs">{denomination} × {n}</span>)}</div>}
+            {count.notes && <p className="mt-2 text-xs text-muted-foreground">Observaciones: {count.notes}</p>}
+          </div>;
+        })}
+        {cashCounts.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Todavía no hay arqueos registrados.</p>}
+      </div>
     </SectionCard>
   </div>;
 }
