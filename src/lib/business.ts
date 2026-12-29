@@ -828,7 +828,8 @@ export function recordCashCount(
     createdBy: string;
   },
 ): AppState {
-  if (input.physicalAmount < 0) throw new Error("El efectivo físico no puede ser negativo.");
+  if (!Number.isFinite(input.physicalAmount) || input.physicalAmount < 0) throw new Error("El efectivo físico no puede ser negativo.");
+  if (input.billCounts && Object.values(input.billCounts).some((count) => !Number.isInteger(count) || count < 0)) throw new Error("Las cantidades de billetes deben ser números enteros no negativos.");
   const expected = getCashBalance(state, input.currency, input.boxId);
   const next = clone(state);
   const count: CashCount = {
