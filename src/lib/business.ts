@@ -754,7 +754,7 @@ export function registerManualCashMovement(
   if (input.amount <= 0) throw new Error("El importe debe ser mayor que cero.");
   if (!input.description.trim()) throw new Error("Escribe el motivo del movimiento.");
   requiredBox(state, input.boxId);
-  const exchangeRate = rateFor(state, input.currency);
+  const exchangeRate = input.currency === "CUP" ? 1 : state.currentRate;
   const next = clone(state);
   next.cashMovements.push(
     newMovement({
@@ -796,7 +796,7 @@ export function registerCashTransfer(state: AppState, input: CashTransferInput):
   if (available < input.amount) throw new Error(`Saldo insuficiente en la caja de origen: ${available} ${input.currency} disponibles.`);
   const next = clone(state);
   const transferId = makeId("tras");
-  const exchangeRate = rateFor(state, input.currency);
+  const exchangeRate = input.currency === "CUP" ? 1 : state.currentRate;
   const common = {
     date: input.date,
     currency: input.currency,
