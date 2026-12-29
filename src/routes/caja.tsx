@@ -131,5 +131,22 @@ function TreasuryPage() {
     <SectionCard title="Últimos movimientos" description="Entradas, salidas y traslados por caja, con moneda y responsable.">
       <div className="space-y-2">{movements.slice(0,30).map(movement=>{const box=boxes.find(item=>item.id===movement.boxId);return <div key={movement.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div className="min-w-0"><p className="font-medium">{movement.description}</p><p className="text-xs text-muted-foreground">{box?.name??"Caja"} · {new Date(movement.date).toLocaleString("es-ES")} · {movement.createdBy}</p></div><div className="text-right"><p className={movement.direction==="entrada"?"font-semibold text-emerald-700":"font-semibold text-destructive"}>{movement.direction==="entrada"?"+":"−"}{movement.amount.toLocaleString("es-ES")} {movement.currency}</p><p className="text-xs text-muted-foreground">{movement.type==="traslado"?"Traslado interno":movement.type}</p></div></div>})}{movements.length===0&&<p className="py-6 text-center text-sm text-muted-foreground">Todavía no hay movimientos.</p>}</div>
     </SectionCard>
+    <SectionCard title="Historial de arqueos" description="Saldo esperado, efectivo contado, diferencia y desglose de billetes.">
+      <div className="space-y-3">
+        {cashCounts.slice(0,30).map((count) => {
+          const box = boxes.find((item) => item.id === count.boxId);
+          return <div key={count.id} className="rounded-lg border p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div><p className="font-semibold">{box?.name ?? "Caja"} · {count.currency}</p><p className="text-xs text-muted-foreground">{new Date(count.date).toLocaleString("es-ES")} · {count.createdBy}</p></div>
+              <p className={count.difference === 0 ? "font-semibold text-emerald-700" : "font-semibold text-amber-700"}>{count.difference > 0 ? "+" : ""}{count.difference.toLocaleString("es-ES")} {count.currency}</p>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2 text-sm"><p>Esperado: <strong>{count.expectedAmount.toLocaleString("es-ES")}</strong></p><p>Contado: <strong>{count.physicalAmount.toLocaleString("es-ES")}</strong></p></div>
+            {count.billCounts && <div className="mt-2 flex flex-wrap gap-2">{Object.entries(count.billCounts).filter(([, n]) => n > 0).map(([denomination, n]) => <span key={denomination} className="rounded bg-muted px-2 py-1 text-xs">{denomination} × {n}</span>)}</div>}
+            {count.notes && <p className="mt-2 text-xs text-muted-foreground">Observaciones: {count.notes}</p>}
+          </div>;
+        })}
+        {cashCounts.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Todavía no hay arqueos registrados.</p>}
+      </div>
+    </SectionCard>
   </div>;
 }
