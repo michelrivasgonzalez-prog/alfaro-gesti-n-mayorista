@@ -1,3 +1,9 @@
+export const DEFAULT_CATALOG_OPTIONS = {
+  categories: ["Abarrotes", "Bebidas", "Aceites", "Combustibles", "Cárnicos", "Otros"],
+  presentations: ["bolsa", "paquete", "pomo", "lata", "caja", "libra", "litro", "unidad"],
+  baseUnits: ["kg", "g", "ml", "litro", "lb", "unidad"],
+};
+
 import type { AppState, Product } from "./types";
 
 export const DEFAULT_BOX_ID = "caja-1";
@@ -11,7 +17,7 @@ export function createEmptyState(): AppState {
   return {
     version: 1,
     mode: "real",
-    settings: { businessName: "AlFaro Mayorista", allowNegativeStock: false },
+    settings: { businessName: "AlFaro Mayorista", allowNegativeStock: false, catalogOptions: DEFAULT_CATALOG_OPTIONS },
     products: [],
     suppliers: [],
     clients: [],
