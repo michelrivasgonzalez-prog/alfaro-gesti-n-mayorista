@@ -42,6 +42,13 @@ function billBreakdown(counts: Record<string, string>): Record<string, number> {
   }, {});
 }
 
+function breakdownTotal(breakdown?: Record<string, number>): number {
+  return Object.entries(breakdown ?? {}).reduce(
+    (sum, [denomination, count]) => sum + Number(denomination) * count,
+    0,
+  );
+}
+
 function SalesPage() {
   const { state, actions, currentUser } = useBusiness();
   const search = Route.useSearch();
@@ -222,8 +229,8 @@ function SalesPage() {
       <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input value={query} onChange={(event) => setQuery(event.target.value)} className="bg-card pl-9" placeholder="Buscar por referencia, cliente o responsable…" aria-label="Buscar ventas" /></div>
       {filteredSales.length === 0 ? <EmptyState title={query ? "No hay ventas coincidentes" : "Todavía no hay ventas"} description={query ? "Prueba con otra búsqueda." : "Las ventas confirmadas aparecerán aquí con sus importes, cobros y saldos."} action={!query ? <Button onClick={() => setShowForm(true)}><Plus className="h-4 w-4" /> Registrar primera venta</Button> : undefined} /> : (
         <TableShell><table className="w-full min-w-[900px] text-sm">
-          <thead className="bg-muted/60 text-left text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium">Fecha / referencia</th><th className="px-4 py-3 font-medium">Cliente</th><th className="px-4 py-3 font-medium">Tipo</th><th className="px-4 py-3 text-right font-medium">Total</th><th className="px-4 py-3 text-right font-medium">Pagado</th><th className="px-4 py-3 text-right font-medium">Saldo</th><th className="px-4 py-3 font-medium">Responsable</th><th className="px-4 py-3 font-medium">Estado</th></tr></thead>
-          <tbody>{filteredSales.map((sale) => <tr key={sale.id} className="border-t"><td className="px-4 py-3"><p className="font-medium">{formatDate(sale.date)}</p><p className="text-xs text-muted-foreground">{sale.id.slice(-8)}</p></td><td className="px-4 py-3">{sale.clientName}</td><td className="px-4 py-3">{sale.type === "mayorista" ? "Mayorista" : "Al detalle"}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(sale.total, sale.currency)}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(sale.paidAmount, sale.currency)}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(sale.balance, sale.currency)}</td><td className="px-4 py-3">{sale.createdBy}</td><td className="px-4 py-3"><Badge variant={sale.status === "confirmada" ? "default" : "secondary"}>{sale.status}</Badge></td></tr>)}</tbody>
+          <thead className="bg-muted/60 text-left text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium">Fecha / referencia</th><th className="px-4 py-3 font-medium">Cliente</th><th className="px-4 py-3 font-medium">Tipo</th><th className="px-4 py-3 text-right font-medium">Total</th><th className="px-4 py-3 text-right font-medium">Pagado</th><th className="px-4 py-3 text-right font-medium">Saldo</th><th className="px-4 py-3 font-medium">Desglose efectivo</th><th className="px-4 py-3 font-medium">Responsable</th><th className="px-4 py-3 font-medium">Estado</th></tr></thead>
+          <tbody>{filteredSales.map((sale) => <tr key={sale.id} className="border-t"><td className="px-4 py-3"><p className="font-medium">{formatDate(sale.date)}</p><p className="text-xs text-muted-foreground">{sale.id.slice(-8)}</p></td><td className="px-4 py-3">{sale.clientName}</td><td className="px-4 py-3">{sale.type === "mayorista" ? "Mayorista" : "Al detalle"}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(sale.total, sale.currency)}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(sale.paidAmount, sale.currency)}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(sale.balance, sale.currency)}</td><td className="px-4 py-3">{sale.currency === "CUP" && sale.cashTender ? <details className="min-w-36"><summary className="cursor-pointer text-primary">Ver billetes</summary><div className="mt-2 space-y-1 text-xs"><p className="font-medium">Recibido: {formatMoney(breakdownTotal(sale.cashTender), "CUP")}</p>{Object.entries(sale.cashTender).map(([denomination, count]) => <p key={"in-" + denomination}>{formatNumber(Number(denomination))} × {count}</p>)}<p className="mt-2 font-medium">Cambio: {formatMoney(breakdownTotal(sale.cashChange), "CUP")}</p>{Object.entries(sale.cashChange ?? {}).map(([denomination, count]) => <p key={"out-" + denomination}>{formatNumber(Number(denomination))} × {count}</p>)}</div></details> : "—"}</td><td className="px-4 py-3">{sale.createdBy}</td><td className="px-4 py-3"><Badge variant={sale.status === "confirmada" ? "default" : "secondary"}>{sale.status}</Badge></td></tr>)}</tbody>
         </table></TableShell>
       )}
     </div>
