@@ -536,6 +536,8 @@ export function deliverOrder(
     boxId: string;
     date: string;
     createdBy: string;
+    cashTender?: Record<string, number>;
+    cashChange?: Record<string, number>;
   },
 ): { state: AppState; id: string } {
   const order = state.orders.find((item) => item.id === input.orderId);
@@ -563,6 +565,8 @@ export function deliverOrder(
     orderId: order.id,
     createdBy: input.createdBy,
     lines,
+    cashTender: input.cashTender,
+    cashChange: input.cashChange,
   });
 }
 
