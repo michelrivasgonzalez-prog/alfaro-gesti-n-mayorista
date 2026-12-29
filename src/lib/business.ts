@@ -823,6 +823,7 @@ export function recordCashCount(
     date: string;
     currency: Currency;
     physicalAmount: number;
+    billCounts?: Record<string, number>;
     notes: string;
     createdBy: string;
   },
@@ -841,6 +842,7 @@ export function recordCashCount(
     notes: input.notes.trim(),
     createdBy: input.createdBy || LOCAL_USER,
     createdAt: nowISO(),
+    ...(input.billCounts ? { billCounts: { ...input.billCounts } } : {}),
   };
   next.cashCounts.push(count);
   return next;
