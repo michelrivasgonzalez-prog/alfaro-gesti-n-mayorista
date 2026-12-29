@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commitOrder, commitSale, deliverOrder, getCashBalance, recordCashCount, registerCashTransfer, reverseCashMovement, updateOrderStatus } from "./business";
+import { commitOrder, commitSale, deliverOrder, getCashBalance, recordCashCount, registerCashTransfer, registerManualCashMovement, reverseCashMovement, updateOrderStatus } from "./business";
 import { createDemoState } from "./demo-data";
 
 function saleInput(state: ReturnType<typeof createDemoState>, quantity = 1) {
@@ -190,9 +190,12 @@ describe("reversiones auditadas de tesorería", () => {
   });
 
   it("impide repetir una reversión y exige motivo", () => {
-    const state = createDemoState();
-    const movement = state.cashMovements.find((item) => item.originType === "manual");
-    if (!movement) throw new Error("No hay movimiento manual para probar.");
+    const state = registerManualCashMovement(createDemoState(), {
+      date: new Date().toISOString(), type: "ingreso", direction: "entrada",
+      currency: "CUP", amount: 100, boxId: "caja-2",
+      description: "Ingreso de prueba", createdBy: "Prueba",
+    });
+    const movement = state.cashMovements[state.cashMovements.length - 1];
     expect(() => reverseCashMovement(state, movement.id, "", "Prueba")).toThrow(/motivo/);
     const once = reverseCashMovement(state, movement.id, "Corrección", "Prueba");
     expect(() => reverseCashMovement(once, movement.id, "Segundo intento", "Prueba")).toThrow(/ya fue revertido/);
