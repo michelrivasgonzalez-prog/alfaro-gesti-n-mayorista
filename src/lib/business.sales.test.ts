@@ -3,7 +3,7 @@ import { commitOrder, commitSale, deliverOrder, updateOrderStatus } from "./busi
 import { createDemoState } from "./demo-data";
 
 function saleInput(state: ReturnType<typeof createDemoState>, quantity = 1) {
-  const product = state.products[0];
+  const product = state.products[0]!;
   return {
     date: new Date().toISOString(),
     type: "detalle" as const,
@@ -11,7 +11,7 @@ function saleInput(state: ReturnType<typeof createDemoState>, quantity = 1) {
     currency: "CUP" as const,
     paidAmount: product.priceWholesaleCUP * quantity,
     discount: 0,
-    boxId: state.cashBoxes[0].id,
+    boxId: state.cashBoxes[0]!.id,
     orderId: null,
     createdBy: "Prueba",
     lines: [{ productId: product.id, quantity, unitPrice: product.priceWholesaleCUP }],
@@ -21,7 +21,7 @@ function saleInput(state: ReturnType<typeof createDemoState>, quantity = 1) {
 describe("ventas e inventario reservado", () => {
   it("descuenta el inventario físico al confirmar una venta", () => {
     const state = createDemoState();
-    const product = state.products[0];
+    const product = state.products[0]!;
     const result = commitSale(state, saleInput(state));
     expect(result.state.products.find((item) => item.id === product.id)?.stockPresentations).toBe(product.stockPresentations - 1);
     expect(result.state.sales).toHaveLength(state.sales.length + 1);
@@ -29,7 +29,7 @@ describe("ventas e inventario reservado", () => {
 
   it("impide vender unidades comprometidas por un pedido confirmado", () => {
     const state = createDemoState();
-    const product = state.products[0];
+    const product = state.products[0]!;
     const order = commitOrder(state, {
       date: new Date().toISOString(),
       clientId: null,
@@ -46,7 +46,7 @@ describe("ventas e inventario reservado", () => {
 
   it("no permite entregar un pedido que sigue pendiente", () => {
     const state = createDemoState();
-    const product = state.products[0];
+    const product = state.products[0]!;
     const order = commitOrder(state, {
       date: new Date().toISOString(), clientId: null, clientName: "Cliente de prueba",
       saleType: "mayorista", currency: "CUP", notes: "", createdBy: "Prueba",
@@ -54,13 +54,13 @@ describe("ventas e inventario reservado", () => {
     });
     expect(() => deliverOrder(order.state, {
       orderId: order.id, quantities: { [product.id]: 1 }, paidAmount: product.priceWholesaleCUP,
-      discount: 0, boxId: state.cashBoxes[0].id, date: new Date().toISOString(), createdBy: "Prueba",
+      discount: 0, boxId: state.cashBoxes[0]!.id, date: new Date().toISOString(), createdBy: "Prueba",
     })).toThrow(/debe estar confirmado/);
   });
 
   it("no permite confirmar un pedido por encima de la existencia disponible", () => {
     const state = createDemoState();
-    const product = state.products[0];
+    const product = state.products[0]!;
     const order = commitOrder(state, {
       date: new Date().toISOString(),
       clientId: null,
@@ -79,7 +79,7 @@ describe("ventas e inventario reservado", () => {
     const input = saleInput(state);
     input.cashTender = { "50": 1 };
     input.paidAmount = 50;
-    input.lines[0].unitPrice = 50;
+    input.lines[0]!.unitPrice = 50;
     expect(() => commitSale(state, input)).toThrow(/Billete no aceptado/);
   });
 
