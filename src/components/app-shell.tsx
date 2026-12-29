@@ -54,6 +54,7 @@ import { cn } from "@/lib/utils";
 
 type AppPath =
   | "/"
+  | "/mas"
   | "/inventario"
   | "/entradas"
   | "/ventas"
@@ -341,12 +342,13 @@ function MobileNavigation() {
     { title: "Panel", url: "/", icon: LayoutDashboard },
     { title: "Vender", url: "/ventas", icon: ShoppingCart },
     { title: "Entradas", url: "/entradas", icon: PackagePlus },
+    { title: "Inventario", url: "/inventario", icon: Boxes },
     { title: "Caja", url: "/caja", icon: WalletCards },
-    { title: "Más", url: "/inventario", icon: Menu },
+    { title: "Más", url: "/mas", icon: Menu },
   ];
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
-      <div className="grid grid-cols-5">
+      <div className="grid grid-cols-6">
         {items.map((item) => {
           const active = item.url === "/" ? pathname === "/" : pathname.startsWith(item.url);
           return (
