@@ -928,8 +928,7 @@ export function getCashBalance(
       .filter(
         (movement) =>
           movement.boxId === boxId &&
-          movement.currency === currency &&
-          !movement.reversedBy,
+          movement.currency === currency,
       )
       .reduce(
         (sum, movement) =>
