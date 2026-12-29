@@ -16,7 +16,6 @@ export const Route = createFileRoute("/caja")({
 });
 
 const currencies: Currency[] = ["CUP", "USD"];
-const bills = [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10];
 
 function TreasuryPage() {
   const { state, actions, currentUser } = useBusiness();
@@ -37,6 +36,7 @@ function TreasuryPage() {
   const boxes = state.cashBoxes.filter((box) => box.active);
   const balance = (id: string, curr: Currency) => getCashBalance(state, curr, id);
   const movements = useMemo(() => [...state.cashMovements].sort((a,b) => b.date.localeCompare(a.date)), [state.cashMovements]);
+  const bills = currency === "CUP" ? [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10] : [100, 50, 20, 10, 5, 1];
   const totalCount = bills.reduce((sum, bill) => sum + bill * Number(counts[bill] || 0), 0);
 
   function saveMovement() {
@@ -63,8 +63,10 @@ function TreasuryPage() {
 
   function saveCount() {
     try {
-      const value = totalCount || Number(physical);
-      if (!Number.isFinite(value) || value < 0) throw new Error("Introduce el efectivo físico o el conteo por denominaciones.");
+      const hasDenominationCount = bills.some((bill) => Number(counts[bill] || 0) > 0);
+      if (!hasDenominationCount && physical.trim() === "") throw new Error("Introduce el efectivo físico o el conteo por denominaciones.");
+      const value = hasDenominationCount ? totalCount : Number(physical);
+      if (!Number.isFinite(value) || value < 0) throw new Error("El efectivo físico no es válido.");
       actions.recordCashCount({ boxId, date: new Date(date).toISOString(), currency, physicalAmount: value, notes, createdBy: currentUser });
       toast.success("Arqueo guardado. La diferencia queda registrada para revisión.");
       setPhysical(""); setNotes(""); setCounts({});
