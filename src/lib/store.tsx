@@ -54,6 +54,8 @@ interface BusinessActions {
     boxId: string;
     date: string;
     createdBy: string;
+    cashTender?: Record<string, number>;
+    cashChange?: Record<string, number>;
   }) => string;
   updateOrderStatus: (
     orderId: string,
