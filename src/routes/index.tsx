@@ -80,7 +80,9 @@ function DashboardPage() {
         </Button>
       </PageHeader>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Actividad y liquidez">
+        <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Actividad y liquidez</h2>
+        <div className="grid grid-cols-2 gap-3">
         <StatCard
           title="Ventas de hoy"
           value={formatCUP(salesCUP)}
@@ -108,6 +110,12 @@ function DashboardPage() {
           icon={Coins}
           tone="accent"
         />
+        </div>
+      </section>
+
+      <section className="mt-5" aria-label="Obligaciones y control">
+        <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Obligaciones y control</h2>
+        <div className="grid grid-cols-2 gap-3">
         <StatCard
           title="Saldo a proveedores"
           value={formatCUP(payables.CUP)}
@@ -135,7 +143,8 @@ function DashboardPage() {
           icon={AlertTriangle}
           tone={lowStock.length ? "warning" : "default"}
         />
-      </div>
+        </div>
+      </section>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
         <SectionCard
