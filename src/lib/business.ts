@@ -369,8 +369,8 @@ export function commitSale(
   }
   if (input.orderId) {
     const order = next.orders.find((item) => item.id === input.orderId);
-    if (!order || order.status === "cancelado" || order.status === "entregado") {
-      throw new Error("El pedido no está disponible para entregar.");
+    if (!order || (order.status !== "confirmado" && order.status !== "parcial")) {
+      throw new Error("El pedido debe estar confirmado y tener una entrega pendiente.");
     }
     for (const line of lines) {
       const orderLine = order.lines.find((item) => item.productId === line.productId);
