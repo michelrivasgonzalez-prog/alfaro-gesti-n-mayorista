@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowLeftRight, ArrowDownLeft, ArrowUpRight, Banknote, ClipboardCheck, Wallet } from "lucide-react";
+import { ArrowLeftRight, ArrowDownLeft, ArrowUpRight, ClipboardCheck, Wallet } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader, SectionCard } from "@/components/common";
@@ -38,7 +38,6 @@ function TreasuryPage() {
   const balance = (id: string, curr: Currency) => getCashBalance(state, curr, id);
   const movements = useMemo(() => [...state.cashMovements].sort((a,b) => b.date.localeCompare(a.date)), [state.cashMovements]);
   const totalCount = bills.reduce((sum, bill) => sum + bill * Number(counts[bill] || 0), 0);
-  const selectedBox = boxes.find((box) => box.id === boxId);
 
   function saveMovement() {
     try {
