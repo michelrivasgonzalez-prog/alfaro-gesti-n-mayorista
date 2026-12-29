@@ -565,8 +565,8 @@ export function deliverOrder(
     orderId: order.id,
     createdBy: input.createdBy,
     lines,
-    cashTender: input.cashTender,
-    cashChange: input.cashChange,
+    ...(input.cashTender ? { cashTender: input.cashTender } : {}),
+    ...(input.cashChange ? { cashChange: input.cashChange } : {}),
   });
 }
 
