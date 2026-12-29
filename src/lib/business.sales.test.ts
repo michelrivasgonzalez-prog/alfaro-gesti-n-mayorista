@@ -126,3 +126,22 @@ describe("tesorería y traslados internos", () => {
     })).toThrow(/dos cajas diferentes/);
   });
 });
+
+  it("permite registrar y trasladar USD aunque no exista una tasa configurada", () => {
+    const state = createDemoState();
+    state.currentRate = 0;
+    const empty = { ...state, cashMovements: [] };
+    empty.cashMovements.push({
+      id: "usd-open", boxId: "caja-2", date: new Date().toISOString(), currency: "USD",
+      exchangeRate: 0, type: "apertura", direction: "entrada", amount: 75,
+      description: "Saldo inicial USD", originType: "manual", originId: null,
+      createdBy: "Prueba", createdAt: new Date().toISOString(), reversedBy: null,
+    });
+    const next = registerCashTransfer(empty, {
+      date: new Date().toISOString(), fromBoxId: "caja-2", toBoxId: "caja-1",
+      currency: "USD", amount: 25, description: "Reserva USD", createdBy: "Prueba",
+    });
+    expect(getCashBalance(next, "USD", "caja-2")).toBe(50);
+    expect(getCashBalance(next, "USD", "caja-1")).toBe(25);
+  });
+});
