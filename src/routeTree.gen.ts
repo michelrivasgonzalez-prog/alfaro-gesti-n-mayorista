@@ -16,6 +16,7 @@ import { Route as ConfiguracionRouteImport } from './routes/configuracion'
 import { Route as EntradasRouteImport } from './routes/entradas'
 import { Route as GastosRouteImport } from './routes/gastos'
 import { Route as InventarioRouteImport } from './routes/inventario'
+import { Route as MasRouteImport } from './routes/mas'
 import { Route as PedidosRouteImport } from './routes/pedidos'
 import { Route as ProveedoresRouteImport } from './routes/proveedores'
 import { Route as ReportesRouteImport } from './routes/reportes'
@@ -56,6 +57,11 @@ const InventarioRoute = InventarioRouteImport.update({
   path: '/inventario',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MasRoute = MasRouteImport.update({
+  id: '/mas',
+  path: '/mas',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PedidosRoute = PedidosRouteImport.update({
   id: '/pedidos',
   path: '/pedidos',
@@ -85,6 +91,7 @@ export interface FileRoutesByFullPath {
   '/entradas': typeof EntradasRoute
   '/gastos': typeof GastosRoute
   '/inventario': typeof InventarioRoute
+  '/mas': typeof MasRoute
   '/pedidos': typeof PedidosRoute
   '/proveedores': typeof ProveedoresRoute
   '/reportes': typeof ReportesRoute
@@ -98,6 +105,7 @@ export interface FileRoutesByTo {
   '/entradas': typeof EntradasRoute
   '/gastos': typeof GastosRoute
   '/inventario': typeof InventarioRoute
+  '/mas': typeof MasRoute
   '/pedidos': typeof PedidosRoute
   '/proveedores': typeof ProveedoresRoute
   '/reportes': typeof ReportesRoute
@@ -112,6 +120,7 @@ export interface FileRoutesById {
   '/entradas': typeof EntradasRoute
   '/gastos': typeof GastosRoute
   '/inventario': typeof InventarioRoute
+  '/mas': typeof MasRoute
   '/pedidos': typeof PedidosRoute
   '/proveedores': typeof ProveedoresRoute
   '/reportes': typeof ReportesRoute
@@ -127,6 +136,7 @@ export interface FileRouteTypes {
     | '/entradas'
     | '/gastos'
     | '/inventario'
+    | '/mas'
     | '/pedidos'
     | '/proveedores'
     | '/reportes'
@@ -140,6 +150,7 @@ export interface FileRouteTypes {
     | '/entradas'
     | '/gastos'
     | '/inventario'
+    | '/mas'
     | '/pedidos'
     | '/proveedores'
     | '/reportes'
@@ -153,6 +164,7 @@ export interface FileRouteTypes {
     | '/entradas'
     | '/gastos'
     | '/inventario'
+    | '/mas'
     | '/pedidos'
     | '/proveedores'
     | '/reportes'
@@ -167,6 +179,7 @@ export interface RootRouteChildren {
   EntradasRoute: typeof EntradasRoute
   GastosRoute: typeof GastosRoute
   InventarioRoute: typeof InventarioRoute
+  MasRoute: typeof MasRoute
   PedidosRoute: typeof PedidosRoute
   ProveedoresRoute: typeof ProveedoresRoute
   ReportesRoute: typeof ReportesRoute
@@ -224,6 +237,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InventarioRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/mas': {
+      id: '/mas'
+      path: '/mas'
+      fullPath: '/mas'
+      preLoaderRoute: typeof MasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pedidos': {
       id: '/pedidos'
       path: '/pedidos'
@@ -263,6 +283,7 @@ const rootRouteChildren: RootRouteChildren = {
   EntradasRoute: EntradasRoute,
   GastosRoute: GastosRoute,
   InventarioRoute: InventarioRoute,
+  MasRoute: MasRoute,
   PedidosRoute: PedidosRoute,
   ProveedoresRoute: ProveedoresRoute,
   ReportesRoute: ReportesRoute,
